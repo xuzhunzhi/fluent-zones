@@ -20,6 +20,14 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // 已经有实例在运行：直接唤醒它并退出，不重复创建窗口（也避免多余的 UAC）。
+        if (SingleInstance.IsRunning("FluentZones.SingleInstance") ||
+            SingleInstance.ActivateExisting("Fluent Zones"))
+        {
+            Exit();
+            return;
+        }
+
         // 「管理员模式启动」：先以 runas 拉起自己，本进程退出；
         // UAC 被拒绝时继续按普通权限启动，不影响使用。MSIX 打包版不能提权，直接跳过。
         if (SettingsStore.Load().RunAsAdmin && !HostInfo.IsPackaged && !IsElevated())
@@ -29,6 +37,18 @@ public partial class App : Application
                 Exit();
                 return;
             }
+        }
+
+        // 单实例：同一会话只允许一个 FluentZones；第二个实例唤醒已有窗口后退出。
+        if (!SingleInstance.Acquire("FluentZones.SingleInstance", out var alreadyRunning))
+        {
+            if (alreadyRunning)
+            {
+                SingleInstance.ActivateExisting("Fluent Zones");
+            }
+
+            Exit();
+            return;
         }
 
         try
