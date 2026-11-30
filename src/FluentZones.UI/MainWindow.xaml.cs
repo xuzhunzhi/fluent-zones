@@ -44,9 +44,10 @@ public sealed partial class MainWindow : Window
     private bool _closePrompting;
     private bool _allowClose;
     private bool _syncingCloseAction;
-    private bool _syncingWindowWhitelist;
+    private Window? _whitelistWindow;
     private bool _syncingWhitelistAction;
     private bool _syncingFixedAction;
+    private bool _syncingMaterial;
     private string? _entryWhitelistNotice;
     private TrayIcon? _tray;
 
@@ -114,7 +115,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Title = "Fluent Zones";
         RootGrid.Loaded += (_, _) => FitWindowToWorkArea();
 
-        SystemBackdrop = new MicaBackdrop { Kind = MicaKind.BaseAlt };
+        ApplyMaterial();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         TryStyleTitleBar();
@@ -241,6 +242,8 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         // 恢复工作区里被去掉的窗口边框（并清掉落盘记录），再释放拖拽钩子与窗口监听
+        _whitelistWindow?.Close();
+        _whitelistWindow = null;
         _zones.Dispose();
         _hotkeys.Dispose();
         _tray?.Dispose();
@@ -419,6 +422,58 @@ public sealed partial class MainWindow : Window
             _ => 0,
         };
         _syncingCloseAction = false;
+    }
+
+    private SystemBackdrop? CreateBackdrop() => _settings.Material switch
+    {
+        AppMaterial.Mica => new MicaBackdrop { Kind = MicaKind.Base },
+        AppMaterial.MicaAlt => new MicaBackdrop { Kind = MicaKind.BaseAlt },
+        AppMaterial.Acrylic => new DesktopAcrylicBackdrop(),
+        _ => null,
+    };
+
+    private void ApplyMaterial() => SystemBackdrop = CreateBackdrop();
+
+    private void SyncMaterialCombo()
+    {
+        if (MaterialCombo == null)
+        {
+            return;
+        }
+
+        _syncingMaterial = true;
+        try
+        {
+            MaterialCombo.SelectedIndex = _settings.Material switch
+            {
+                AppMaterial.Mica => 0,
+                AppMaterial.MicaAlt => 1,
+                AppMaterial.Acrylic => 2,
+                _ => 3,
+            };
+        }
+        finally
+        {
+            _syncingMaterial = false;
+        }
+    }
+
+    private void MaterialCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || _syncingMaterial)
+        {
+            return;
+        }
+
+        _settings.Material = MaterialCombo.SelectedIndex switch
+        {
+            0 => AppMaterial.Mica,
+            1 => AppMaterial.MicaAlt,
+            2 => AppMaterial.Acrylic,
+            _ => AppMaterial.Solid,
+        };
+        SettingsStore.Save(_settings);
+        ApplyMaterial();
     }
 
     // ---------------- 布局卡片 ----------------
@@ -952,7 +1007,8 @@ public sealed partial class MainWindow : Window
             _ => 0,
         };
         RebuildWhitelistRows();
-        RebuildWindowWhitelistRows();
+        UpdateWindowWhitelistSummary();
+        SyncMaterialCombo();
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -962,11 +1018,11 @@ public sealed partial class MainWindow : Window
         PrefsPanel.Visibility = tag == "prefs" ? Visibility.Visible : Visibility.Collapsed;
         if (tag == "prefs")
         {
-            // 打开偏好页时重新枚举窗口，避免列表停在启动时的状态
-            RebuildWindowWhitelistRows();
+            // 打开偏好页时刷新窗口白名单摘要
+            UpdateWindowWhitelistSummary();
         }
         HotkeysPanel.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
-        AboutPanel.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
         ContentScroller.ChangeView(null, 0, null, true);
     }
 
@@ -2339,133 +2395,43 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void RebuildWindowWhitelistRows()
+    private void UpdateWindowWhitelistSummary()
     {
-        _syncingWindowWhitelist = true;
-        try
-        {
-            WindowWhitelistRowsHost.Children.Clear();
-
-            var windows = WindowCollector.Collect()
-                .OrderBy(w => w.Title, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(w => w.ClassName, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (windows.Count == 0)
-            {
-                WindowWhitelistRowsHost.Children.Add(new TextBlock
-                {
-                    Text = "没有可列出的窗口",
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                    Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                });
-                return;
-            }
-
-            foreach (var window in windows)
-            {
-                var row = new Grid { ColumnSpacing = 8 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-                var title = new TextBlock
-                {
-                    Text = string.IsNullOrWhiteSpace(window.Title) ? "(无标题)" : window.Title,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                var process = new TextBlock
-                {
-                    Text = ZoneWhitelist.ProcessName(window.ProcessId),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                };
-                var className = new TextBlock
-                {
-                    Text = window.ClassName,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                };
-                var check = new CheckBox
-                {
-                    IsChecked = WindowRuleStore.IsExcluded(window),
-                    MinWidth = 0,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                check.Checked += (_, _) => ToggleWindowWhitelist(window, true);
-                check.Unchecked += (_, _) => ToggleWindowWhitelist(window, false);
-
-                Grid.SetColumn(process, 1);
-                Grid.SetColumn(className, 2);
-                Grid.SetColumn(check, 3);
-                row.Children.Add(title);
-                row.Children.Add(process);
-                row.Children.Add(className);
-                row.Children.Add(check);
-                WindowWhitelistRowsHost.Children.Add(row);
-            }
-        }
-        finally
-        {
-            _syncingWindowWhitelist = false;
-        }
+        WindowWhitelistSummary.Text = _settings.WindowRules.Count == 0
+            ? "还没有窗口白名单规则"
+            : $"已保存 {_settings.WindowRules.Count} 条窗口白名单规则";
     }
 
-    private void RefreshWindowsButton_Click(object sender, RoutedEventArgs e) =>
-        RebuildWindowWhitelistRows();
-
-    private void ClearWindowWhitelistButton_Click(object sender, RoutedEventArgs e)
+    private void OpenWindowWhitelistButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_settings.WindowRules.Count == 0)
+        if (_whitelistWindow != null)
         {
+            _whitelistWindow.Activate();
             return;
         }
 
-        _settings.WindowRules.Clear();
-        SettingsStore.Save(_settings);
-        WindowRuleStore.SetRules(_settings.WindowRules);
-        RebuildWindowWhitelistRows();
-        _zones.Refresh();
-    }
-
-    private void ToggleWindowWhitelist(WindowInfo window, bool excluded)
-    {
-        if (_syncingWindowWhitelist)
-        {
-            return;
-        }
-
-        if (excluded)
-        {
-            if (!WindowRuleStore.IsExcluded(window))
+        var window = new Window { Title = "窗口白名单" };
+        var page = new WindowWhitelistPage(
+            _settings,
+            () =>
             {
-                // 列表按“进程 + 类名”勾选；类名为空时才退到标题。
-                var rule = WindowRule.Capture(window.Handle);
-                rule.MatchProcess = rule.ProcessName.Length > 0;
-                rule.MatchClass = rule.ClassName.Length > 0;
-                rule.MatchTitle = rule.ClassName.Length == 0 && rule.TitleContains.Length > 0;
-                if (rule.MatchProcess || rule.MatchClass || rule.MatchTitle)
-                {
-                    _settings.WindowRules.Add(rule);
-                    SettingsStore.Save(_settings);
-                    WindowRuleStore.SetRules(_settings.WindowRules);
-                }
-            }
-        }
-        else
+                UpdateWindowWhitelistSummary();
+                _zones.Refresh();
+            },
+            topmost => WindowOps.SetTopmost(
+                WinRT.Interop.WindowNative.GetWindowHandle(window), topmost));
+        window.Content = page;
+        window.SystemBackdrop = CreateBackdrop();
+        window.AppWindow.Resize(new SizeInt32(1040, 680));
+        window.Closed += (_, _) =>
         {
-            _settings.WindowRules.RemoveAll(r => r.Matches(window));
-            SettingsStore.Save(_settings);
-            WindowRuleStore.SetRules(_settings.WindowRules);
-        }
-
-        _zones.Refresh();
-        RebuildWindowWhitelistRows();
+            _whitelistWindow = null;
+            UpdateWindowWhitelistSummary();
+        };
+        window.Activate();
+        _whitelistWindow = window;
     }
+
     private async void AddWhitelistButton_Click(object sender, RoutedEventArgs e)
     {
         var window = _layouts.GetForegroundZoneWindow();

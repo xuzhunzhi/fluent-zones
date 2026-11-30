@@ -1,0 +1,119 @@
+<Page
+    x:Class="FluentZones.UI.WindowWhitelistPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:FluentZones.UI"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid Padding="24,16,24,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="2">
+            <TextBlock Text="窗口白名单" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock Text="勾选不参与分区工作区排列的窗口；一次性布局不受影响。"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="SearchBox"
+                     PlaceholderText="搜索窗口 / 进程 / 窗口类"
+                     TextChanged="SearchBox_TextChanged" />
+            <Button Grid.Column="1" Content="刷新" Click="Refresh_Click" />
+            <Button Grid.Column="2" Content="清空白名单" Click="Clear_Click" />
+            <ToggleButton Grid.Column="3"
+                          x:Name="TopmostToggle"
+                          Content="置顶"
+                          IsChecked="False"
+                          Checked="TopmostToggle_Changed"
+                          Unchecked="TopmostToggle_Changed"
+                          AutomationProperties.Name="窗口置顶"
+                          ToolTipService.ToolTip="让这个白名单窗口保持在最前面" />
+        </Grid>
+
+        <Grid Grid.Row="2" RowSpacing="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid ColumnSpacing="8" Padding="12,0,12,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="44" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="180" />
+                    <ColumnDefinition Width="220" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="排除" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="窗口" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="2" Text="进程" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="3" Text="窗口类" FontWeight="SemiBold" />
+            </Grid>
+
+            <ListView Grid.Row="1"
+                      x:Name="WhitelistList"
+                      ItemsSource="{x:Bind VisibleItems, Mode=OneWay}"
+                      SelectionMode="None"
+                      IsItemClickEnabled="False"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="MinHeight" Value="36" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:WindowWhitelistItem">
+                        <Grid ColumnSpacing="8" Padding="12,4,12,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="44" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="220" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox IsChecked="{x:Bind IsExcluded, Mode=OneWay}"
+                                      Click="ExclusionCheck_Click"
+                                      MinWidth="0"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.Name="{x:Bind ExcludeAutomationName}" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind Title}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"
+                                       ToolTipService.ToolTip="{x:Bind Title}" />
+                            <TextBlock Grid.Column="2"
+                                       Text="{x:Bind ProcessName}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="3"
+                                       Text="{x:Bind ClassName}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       ToolTipService.ToolTip="{x:Bind ClassName}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+
+        <TextBlock Grid.Row="3"
+                   x:Name="SummaryText"
+                   Style="{StaticResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Grid>
+</Page>

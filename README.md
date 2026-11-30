@@ -136,6 +136,7 @@ package-all.cmd
 
 - [发布与分发](docs/RELEASING.md)：商店 / GitHub 两条渠道、MSIX 签名、管理员模式与许可证提醒
 - [路线图](docs/ROADMAP.md)：版本规划（v0.1 布局 → v0.2 分区工作区 → v0.3 工作区条 → v0.4 替代任务栏的窗口切换）
+- [应用设置与导航](docs/APP_SETTINGS.md)：独立窗口白名单表、置顶按钮、材质与左栏设置
 - [分区工作区规格](docs/ZONES.md)：槽位、队列、踢出、拖拽分隔线的完整行为与验收清单
 - [架构](docs/ARCHITECTURE.md)：模块分层、线程模型、坐标约定、诊断方式
 - [首次使用引导](docs/ONBOARDING.md)：引导页步骤与写入的偏好（v0.3）

@@ -53,6 +53,22 @@ public static class WindowOps
     public static void ResetBorderColor(IntPtr hwnd) =>
         SetBorderColor(hwnd, NativeMethods.DWMWA_COLOR_DEFAULT);
 
+    /// <summary>把窗口置顶/取消置顶（用于白名单表格窗口的“置顶”按钮）。</summary>
+    public static void SetTopmost(IntPtr hwnd, bool topmost)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        NativeMethods.SetWindowPos(
+            hwnd,
+            new IntPtr(topmost ? -1 : -2),   // HWND_TOPMOST / HWND_NOTOPMOST
+            0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE |
+            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOOWNERZORDER);
+    }
+
     /// <summary>临时去掉窗口自己的缩放边框（WS_THICKFRAME），返回原样式供恢复。</summary>
     public static int RemoveResizeBorder(IntPtr hwnd)
     {

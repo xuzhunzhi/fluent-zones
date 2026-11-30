@@ -43,6 +43,22 @@ public enum UnresizableWindowAction
     Skip,
 }
 
+/// <summary>主窗口的窗口材质。</summary>
+public enum AppMaterial
+{
+    /// <summary>Mica（跟随系统明暗）。</summary>
+    Mica,
+
+    /// <summary>Mica Alt（Tabbed）。</summary>
+    MicaAlt,
+
+    /// <summary>亚克力。</summary>
+    Acrylic,
+
+    /// <summary>纯色，不使用系统背景材质。</summary>
+    Solid,
+}
+
 public sealed class HotkeySetting
 {
     public string Action { get; set; } = string.Empty;
@@ -67,6 +83,9 @@ public sealed class AppSettings
     public int Gap { get; set; }
 
     public LayoutScope Scope { get; set; } = LayoutScope.CursorMonitor;
+
+    /// <summary>主窗口材质：Mica / Mica Alt / 亚克力 / 纯色。</summary>
+    public AppMaterial Material { get; set; } = AppMaterial.MicaAlt;
 
     public bool StartWithWindows { get; set; }
 

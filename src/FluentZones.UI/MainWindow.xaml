@@ -33,7 +33,7 @@
                         IsPaneOpen="True"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False"
-                        IsPaneToggleButtonVisible="False"
+                        IsPaneToggleButtonVisible="True"
                         IsTitleBarAutoPaddingEnabled="False"
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
@@ -44,7 +44,7 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="偏好" Tag="prefs">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE713;" />
+                        <FontIcon Glyph="&#xE9E9;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="热键" Tag="hotkeys">
@@ -52,12 +52,14 @@
                         <FontIcon Glyph="&#xE765;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="关于" Tag="about">
+            </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="设置" Tag="settings">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE946;" />
+                        <FontIcon Glyph="&#xE713;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-            </NavigationView.MenuItems>
+            </NavigationView.FooterMenuItems>
 
             <ScrollViewer x:Name="ContentScroller" IsTabStop="True"
                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -312,38 +314,17 @@
 
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="窗口白名单" />
-                                    <TextBlock Text="类似任务管理器：列出当前所有窗口，勾选后该窗口不参与分区工作区；不影响一次性布局"
+                                    <TextBlock Text="在独立表格窗口里按任务管理器式列表勾选；只影响分区工作区"
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="WindowWhitelistSummary"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                 </StackPanel>
-                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel Spacing="2">
-                                        <Grid ColumnSpacing="8" Padding="0,2">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="160" />
-                                                <ColumnDefinition Width="200" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="窗口" FontWeight="SemiBold" />
-                                            <TextBlock Grid.Column="1" Text="进程" FontWeight="SemiBold" />
-                                            <TextBlock Grid.Column="2" Text="窗口类" FontWeight="SemiBold" />
-                                            <TextBlock Grid.Column="3" Text="排除" FontWeight="SemiBold" />
-                                        </Grid>
-                                        <StackPanel x:Name="WindowWhitelistRowsHost" Spacing="2" />
-                                    </StackPanel>
-                                </ScrollViewer>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="RefreshWindowsButton"
-                                            Content="刷新窗口列表"
-                                            HorizontalAlignment="Left"
-                                            Click="RefreshWindowsButton_Click" />
-                                    <Button x:Name="ClearWindowWhitelistButton"
-                                            Content="清空窗口白名单"
-                                            HorizontalAlignment="Left"
-                                            Click="ClearWindowWhitelistButton_Click" />
-                                </StackPanel>
+                                <Button x:Name="OpenWindowWhitelistButton"
+                                        Content="打开窗口白名单"
+                                        HorizontalAlignment="Left"
+                                        Click="OpenWindowWhitelistButton_Click" />
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -391,8 +372,38 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 关于 -->
-                <StackPanel x:Name="AboutPanel" Spacing="20" Visibility="Collapsed">
+                <!-- 设置（关于并入这里） -->
+                <StackPanel x:Name="SettingsPanel" Spacing="20" Visibility="Collapsed">
+                    <TextBlock Text="设置" Style="{StaticResource SubtitleTextBlockStyle}" />
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="外观" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="窗口材质" />
+                                    <TextBlock Text="Mica / Mica Alt / 亚克力 / 纯色"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ComboBox x:Name="MaterialCombo" Grid.Column="1" MinWidth="190"
+                                          VerticalAlignment="Center"
+                                          SelectionChanged="MaterialCombo_SelectionChanged">
+                                    <ComboBoxItem Content="Mica" />
+                                    <ComboBoxItem Content="Mica Alt（Tabbed）" />
+                                    <ComboBoxItem Content="亚克力" />
+                                    <ComboBoxItem Content="纯色" />
+                                </ComboBox>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock Text="关于" Style="{StaticResource BodyStrongTextBlockStyle}" />
+
                     <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
                         <Border Width="64" Height="64" CornerRadius="14"
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
