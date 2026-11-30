@@ -339,6 +339,17 @@ public sealed class ZoneSession : IDisposable
     /// <summary>退出工作区：恢复窗口样式、摘掉拖拽钩子与窗口监听，窗口保持当前尺寸。</summary>
     public void Exit() => Close(notifyStatus: true);
 
+    /// <summary>窗口规则变化后让当前工作区重新枚举、重新分槽（规则窗口会被移出）。</summary>
+    public void Refresh()
+    {
+        if (Workspace == null)
+        {
+            return;
+        }
+
+        _ = SyncAsync();
+    }
+
     public void Dispose()
     {
         Close(notifyStatus: false);

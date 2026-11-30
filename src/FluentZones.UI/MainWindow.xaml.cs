@@ -44,6 +44,7 @@ public sealed partial class MainWindow : Window
     private bool _closePrompting;
     private bool _allowClose;
     private bool _syncingCloseAction;
+    private WindowRulePicker? _rulePicker;
     private bool _syncingWhitelistAction;
     private bool _syncingFixedAction;
     private string? _entryWhitelistNotice;
@@ -77,6 +78,7 @@ public sealed partial class MainWindow : Window
         ZoneStyleStore.RepairFromLog();
 
         _settings = SettingsStore.Load();
+        WindowRuleStore.SetRules(_settings.WindowRules);
 
         // 工作区状态机在 Core：这里只注入「枚举窗口 / 量可用区域 / 取间隙 / 每行列数 / 回 UI 线程」
         _zones = new ZoneSession(
@@ -239,6 +241,7 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         // 恢复工作区里被去掉的窗口边框（并清掉落盘记录），再释放拖拽钩子与窗口监听
+        StopRulePicker();
         _zones.Dispose();
         _hotkeys.Dispose();
         _tray?.Dispose();
@@ -950,6 +953,7 @@ public sealed partial class MainWindow : Window
             _ => 0,
         };
         RebuildWhitelistRows();
+        RebuildWindowRuleRows();
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -2329,6 +2333,183 @@ public sealed partial class MainWindow : Window
             row.Children.Add(remove);
             WhitelistRowsHost.Children.Add(row);
         }
+    }
+
+    private void RebuildWindowRuleRows()
+    {
+        WindowRulesHost.Children.Clear();
+        if (_settings.WindowRules.Count == 0)
+        {
+            WindowRulesHost.Children.Add(new TextBlock
+            {
+                Text = "还没有窗口规则",
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            });
+            return;
+        }
+
+        foreach (var rule in _settings.WindowRules.ToList())
+        {
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var text = new TextBlock
+            {
+                Text = rule.Display,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+            };
+            var remove = new Button
+            {
+                Content = "删除",
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            remove.Click += (_, _) =>
+            {
+                _settings.WindowRules.Remove(rule);
+                SettingsStore.Save(_settings);
+                WindowRuleStore.SetRules(_settings.WindowRules);
+                RebuildWindowRuleRows();
+                _zones.Refresh();
+            };
+
+            Grid.SetColumn(remove, 1);
+            row.Children.Add(text);
+            row.Children.Add(remove);
+            WindowRulesHost.Children.Add(row);
+        }
+    }
+
+    private void RuleModeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rulePicker != null)
+        {
+            StopRulePicker();
+            UpdateStatus("已退出规则模式", StatusLevel.Info);
+            return;
+        }
+
+        var picker = new WindowRulePicker();
+        picker.Picked += hwnd => PostToUi(() => OnRulePicked(hwnd));
+        picker.Cancelled += () => PostToUi(() =>
+        {
+            StopRulePicker();
+            UpdateStatus("已取消规则模式", StatusLevel.Info);
+        });
+
+        try
+        {
+            picker.Start();
+            _rulePicker = picker;
+            RuleModeButton.Content = "取消规则模式";
+            UpdateStatus("规则模式：点击要排除的窗口（Esc 取消）", StatusLevel.Info);
+        }
+        catch (Exception ex)
+        {
+            picker.Dispose();
+            UpdateStatus("规则模式启动失败：" + ex.Message, StatusLevel.Error);
+        }
+    }
+
+    private void StopRulePicker()
+    {
+        var picker = _rulePicker;
+        _rulePicker = null;
+        picker?.Dispose();
+        RuleModeButton.Content = "规则模式：点击目标窗口";
+    }
+
+    private async void OnRulePicked(IntPtr hwnd)
+    {
+        StopRulePicker();
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var rule = WindowRule.Capture(hwnd);
+        if (rule.ProcessName.Length == 0 &&
+            rule.ClassName.Length == 0 &&
+            rule.TitleContains.Length == 0)
+        {
+            UpdateStatus("无法读取目标窗口信息", StatusLevel.Warn);
+            return;
+        }
+
+        var processCheck = new CheckBox
+        {
+            Content = $"进程：{rule.ProcessName}",
+            IsChecked = rule.MatchProcess,
+            IsEnabled = rule.ProcessName.Length > 0,
+        };
+        var classCheck = new CheckBox
+        {
+            Content = $"窗口类：{rule.ClassName}",
+            IsChecked = rule.MatchClass,
+            IsEnabled = rule.ClassName.Length > 0,
+        };
+        var titleCheck = new CheckBox
+        {
+            Content = $"标题包含：{rule.TitleContains}",
+            IsChecked = rule.MatchTitle,
+            IsEnabled = rule.TitleContains.Length > 0,
+        };
+
+        var content = new StackPanel { Spacing = 8, MinWidth = 420 };
+        content.Children.Add(new TextBlock
+        {
+            Text = $"目标窗口：{rule.TitleContains}",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "只排除这个窗口类型，不会排除整个程序。只勾进程会排除该程序的所有窗口；标题会随内容变化时建议不勾。",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+        content.Children.Add(processCheck);
+        content.Children.Add(classCheck);
+        content.Children.Add(titleCheck);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Title = "添加窗口规则",
+            Content = content,
+            PrimaryButtonText = "添加",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        rule.MatchProcess = processCheck.IsChecked == true;
+        rule.MatchClass = classCheck.IsChecked == true;
+        rule.MatchTitle = titleCheck.IsChecked == true;
+        if (!rule.MatchProcess && !rule.MatchClass && !rule.MatchTitle)
+        {
+            UpdateStatus("至少选择一种匹配方式", StatusLevel.Warn);
+            return;
+        }
+
+        if (_settings.WindowRules.Any(r => r.Display == rule.Display))
+        {
+            UpdateStatus("这条窗口规则已存在", StatusLevel.Info);
+            return;
+        }
+
+        _settings.WindowRules.Add(rule);
+        SettingsStore.Save(_settings);
+        WindowRuleStore.SetRules(_settings.WindowRules);
+        RebuildWindowRuleRows();
+        _zones.Refresh();
+        UpdateStatus($"已添加窗口规则：{rule.Display}", StatusLevel.Success);
     }
 
     private async void AddWhitelistButton_Click(object sender, RoutedEventArgs e)

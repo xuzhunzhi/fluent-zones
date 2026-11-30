@@ -309,6 +309,18 @@
                                     </ComboBox>
                                 </Grid>
                                 <StackPanel x:Name="WhitelistRowsHost" Spacing="4" />
+
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="窗口规则" />
+                                    <TextBlock Text="按窗口类型排除（例如 QQ 图片查看器、QQ 空间），不影响同一程序的其它窗口"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel x:Name="WindowRulesHost" Spacing="4" />
+                                <Button x:Name="RuleModeButton"
+                                        Content="规则模式：点击目标窗口"
+                                        HorizontalAlignment="Left"
+                                        Click="RuleModeButton_Click" />
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

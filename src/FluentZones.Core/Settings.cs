@@ -85,6 +85,9 @@ public sealed class AppSettings
     /// <summary>分区白名单：进程名（不含 .exe）或窗口标题子串，大小写不敏感。</summary>
     public List<string> ZoneWhitelist { get; set; } = new();
 
+    /// <summary>窗口级排除规则：按进程 + 窗口类（+ 可选标题）排除某个窗口类型。</summary>
+    public List<WindowRule> WindowRules { get; set; } = new();
+
     /// <summary>进入工作区时白名单窗口的处理方式；默认每次询问。</summary>
     public ZoneWhitelistAction ZoneWhitelistAction { get; set; } = ZoneWhitelistAction.Ask;
 
@@ -179,6 +182,7 @@ public static class SettingsStore
                     // 间隙统一由设置提供，下限 6（一次性布局与工作区共用）
                     settings.Gap = Math.Clamp(settings.Gap, 6, 40);
                     settings.ZoneWhitelist ??= new List<string>();
+                settings.WindowRules ??= new List<WindowRule>();
 
                     if (settings.Hotkeys.Count == 0)
                     {

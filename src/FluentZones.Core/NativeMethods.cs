@@ -74,6 +74,7 @@ internal static class NativeMethods
     internal const int IDC_SIZEWE = 32644;
     internal const int IDC_SIZENS = 32645;
     internal const int IDC_ARROW = 32512;
+    internal const int IDC_CROSS = 32515;
 
     internal const uint NIM_ADD = 0;
     internal const uint NIM_MODIFY = 1;
@@ -361,12 +362,25 @@ internal static class NativeMethods
     // ---- 低层鼠标钩子（拖分区边距，不在屏幕上画任何东西）----
 
     internal const int WH_MOUSE_LL = 14;
+    internal const int WH_KEYBOARD_LL = 13;
+    internal const int WM_KEYDOWN = 0x0100;
+    internal const int VK_ESCAPE = 0x1B;
 
     [StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     internal struct MSLLHOOKSTRUCT
     {
         public POINT pt;
         public uint mouseData;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    internal struct KBDLLHOOKSTRUCT
+    {
+        public uint vkCode;
+        public uint scanCode;
         public uint flags;
         public uint time;
         public IntPtr dwExtraInfo;
