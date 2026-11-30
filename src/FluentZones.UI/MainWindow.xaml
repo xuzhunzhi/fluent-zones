@@ -311,16 +311,39 @@
                                 <StackPanel x:Name="WhitelistRowsHost" Spacing="4" />
 
                                 <StackPanel Spacing="2">
-                                    <TextBlock Text="窗口规则" />
-                                    <TextBlock Text="按窗口类型排除（例如 QQ 图片查看器、QQ 空间），不影响同一程序的其它窗口"
+                                    <TextBlock Text="窗口白名单" />
+                                    <TextBlock Text="类似任务管理器：列出当前所有窗口，勾选后该窗口不参与分区工作区；不影响一次性布局"
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <StackPanel x:Name="WindowRulesHost" Spacing="4" />
-                                <Button x:Name="RuleModeButton"
-                                        Content="规则模式：点击目标窗口"
-                                        HorizontalAlignment="Left"
-                                        Click="RuleModeButton_Click" />
+                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnSpacing="8" Padding="0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="160" />
+                                                <ColumnDefinition Width="200" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="窗口" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="1" Text="进程" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="2" Text="窗口类" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="3" Text="排除" FontWeight="SemiBold" />
+                                        </Grid>
+                                        <StackPanel x:Name="WindowWhitelistRowsHost" Spacing="2" />
+                                    </StackPanel>
+                                </ScrollViewer>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="RefreshWindowsButton"
+                                            Content="刷新窗口列表"
+                                            HorizontalAlignment="Left"
+                                            Click="RefreshWindowsButton_Click" />
+                                    <Button x:Name="ClearWindowWhitelistButton"
+                                            Content="清空窗口白名单"
+                                            HorizontalAlignment="Left"
+                                            Click="ClearWindowWhitelistButton_Click" />
+                                </StackPanel>
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

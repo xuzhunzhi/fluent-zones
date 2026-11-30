@@ -59,13 +59,6 @@ public static class WindowCollector
 
         NativeMethods.EnumWindows(callback, IntPtr.Zero);
         GC.KeepAlive(callback);
-
-        // 窗口级排除规则：一次性布局与分区工作区共用
-        if (WindowRuleStore.Rules.Count > 0)
-        {
-            result.RemoveAll(WindowRuleStore.IsExcluded);
-        }
-
         return result;
     }
 

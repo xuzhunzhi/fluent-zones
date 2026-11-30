@@ -35,7 +35,13 @@ public sealed class LayoutService
     /// 分区模式用：返回全部顶层窗口，**不按 Scope 过滤**（含提权窗口）。
     /// 分区会话始终只处理自己的显示器，所以不能再让“光标所在/所有显示器”动态改变窗口集合。
     /// </summary>
-    public IReadOnlyList<WindowInfo> GetZoneWindows() => WindowCollector.Collect();
+    public IReadOnlyList<WindowInfo> GetZoneWindows()
+    {
+        var windows = WindowCollector.Collect();
+        return WindowRuleStore.Rules.Count == 0
+            ? windows
+            : windows.Where(w => !WindowRuleStore.IsExcluded(w)).ToList();
+    }
 
     /// <summary>当前前台窗口（顶层根窗口），用于白名单“加入当前前台窗口”。</summary>
     public WindowInfo? GetForegroundZoneWindow()

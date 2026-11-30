@@ -107,7 +107,7 @@ public sealed class WindowRule
     }
 }
 
-/// <summary>全局窗口规则仓库。WindowCollector 在枚举时统一过滤，一次性布局和分区工作区都生效。</summary>
+/// <summary>分区工作区窗口规则仓库。LayoutService.GetZoneWindows 枚举时过滤；一次性布局不受影响。</summary>
 public static class WindowRuleStore
 {
     private static volatile WindowRule[] _rules = Array.Empty<WindowRule>();
