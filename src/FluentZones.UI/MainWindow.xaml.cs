@@ -2236,9 +2236,11 @@ public sealed partial class MainWindow : Window
     private async Task<bool> AskSwapAsync(
         WindowInfo source, WindowInfo target, ZoneSwapResult result)
     {
-        var needsAdjust = result.Outcome == ZoneSwapOutcome.NeedsDividerAdjustment;
+        var needsAdjust = result.Outcome is
+            ZoneSwapOutcome.NeedsDividerAdjustment or ZoneSwapOutcome.Reordered;
+        var reordered = result.Outcome == ZoneSwapOutcome.Reordered;
 
-        // 偏好关闭 = 需要调分界线时直接调整；Impossible 仍提示一次（左按钮置灰）。
+        // 偏好关闭 = 需要调分界线/重排时直接执行；Impossible 仍提示一次（左按钮置灰）。
         if (needsAdjust && !_settings.ConfirmSwapOnFit)
         {
             return true;
@@ -2257,11 +2259,14 @@ public sealed partial class MainWindow : Window
             CancelCapture(silent: true);
             BringWindowToFront();
 
-            var message = needsAdjust
-                ? Loc.F($"「{source.Title}」和「{target.Title}」交换后需要调整分界线才能放下。\n\n") +
-                  Loc.T("主窗不会移动，只调整与目标槽位相关的分界线；是否继续？")
-                : Loc.F($"「{source.Title}」和「{target.Title}」交换后即使只调整相关分界线也放不下。\n\n") +
-                  Loc.T("主窗保持原位，已取消这次交换。");
+            var message = reordered
+                ? Loc.F($"「{source.Title}」和「{target.Title}」交换后，原窗口塞不进槽位，需要重排其它窗口才能放下。\n\n") +
+                  Loc.T("会保持当前布局，只调整其它窗口的槽位；是否继续？")
+                : needsAdjust
+                    ? Loc.F($"「{source.Title}」和「{target.Title}」交换后需要调整分界线才能放下。\n\n") +
+                      Loc.T("会调整相关分界线以放下最小尺寸；是否继续？")
+                    : Loc.F($"「{source.Title}」和「{target.Title}」交换后即使只调整相关分界线也放不下。\n\n") +
+                      Loc.T("主窗保持原位，已取消这次交换。");
 
             var noPrompt = new CheckBox
             {
@@ -2279,7 +2284,7 @@ public sealed partial class MainWindow : Window
                 XamlRoot = RootGrid.XamlRoot,
                 Title = Loc.T("交换窗口"),
                 Content = content,
-                PrimaryButtonText = Loc.T("调整并交换"),
+                PrimaryButtonText = Loc.T(reordered ? "重排并交换" : "调整并交换"),
                 CloseButtonText = Loc.T("取消"),
                 DefaultButton = needsAdjust
                     ? ContentDialogButton.Primary
@@ -2517,9 +2522,12 @@ public sealed partial class MainWindow : Window
     private void OnSwapCompleted(
         WindowInfo source, WindowInfo target, ZoneSwapOutcome outcome)
     {
-        var suffix = outcome == ZoneSwapOutcome.NeedsDividerAdjustment
-            ? Loc.T("，已调整分界线")
-            : string.Empty;
+        var suffix = outcome switch
+        {
+            ZoneSwapOutcome.NeedsDividerAdjustment => Loc.T("，已调整分界线"),
+            ZoneSwapOutcome.Reordered => Loc.T("，已重排其它槽位"),
+            _ => string.Empty,
+        };
         UpdateStatus(Loc.F($"已交换「{source.Title}」和「{target.Title}」{suffix}"), StatusLevel.Success);
     }
 

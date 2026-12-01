@@ -240,6 +240,18 @@ public sealed class ZoneSession : IDisposable
 
         if (!ZoneFits(workspace))
         {
+            // 先尝试“不丢窗口、只换排列”的解；比直接最小化更符合用户预期。
+            var arranged = ZoneArrangement.FindForWindows(
+                kind, windows, _getArea(monitor), _getGap(), _getColumnsLimit(),
+                allowMainSwap: false, out _);
+            if (arranged != null)
+            {
+                workspace = arranged;
+            }
+        }
+
+        if (!ZoneFits(workspace))
+        {
             // 切换布局时被“先不加入”拒绝过的窗口会重新出现；优先按本轮 newcomers
             // 重新找退让方案，放不下就再次询问用户。
             var oldHandles = new HashSet<IntPtr>(_windowHandles);
@@ -691,14 +703,31 @@ public sealed class ZoneSession : IDisposable
             return new ZoneSwapResult(ZoneSwapOutcome.Success, swapped, _sessionGeneration);
         }
 
-        // 主窗不动：只尝试调与目标槽位相关的分界线。
-        if (!swapped.TryAdjustDividerFor(first))
+        // 先让全局拟合把分界线推到刚好满足最小尺寸；能救回来就只需要一次确认。
+        swapped.TryFitToMinimumSizes();
+        if (ZoneFits(swapped))
         {
-            return new ZoneSwapResult(ZoneSwapOutcome.Impossible, null, _sessionGeneration);
+            return new ZoneSwapResult(
+                ZoneSwapOutcome.NeedsDividerAdjustment, swapped, _sessionGeneration);
         }
 
-        return new ZoneSwapResult(
-            ZoneSwapOutcome.NeedsDividerAdjustment, swapped, _sessionGeneration);
+        // 主窗不动：只尝试调与目标槽位相关的分界线。
+        if (swapped.TryAdjustDividerFor(first))
+        {
+            return new ZoneSwapResult(
+                ZoneSwapOutcome.NeedsDividerAdjustment, swapped, _sessionGeneration);
+        }
+
+        // 固定拓扑下重排其它窗口：把大窗口让到能放下的槽位。
+        var rearranged = ZoneArrangement.FindForSwap(
+            workspace, first.Handle, second.Handle, out _);
+        if (rearranged != null)
+        {
+            return new ZoneSwapResult(
+                ZoneSwapOutcome.Reordered, rearranged, _sessionGeneration);
+        }
+
+        return new ZoneSwapResult(ZoneSwapOutcome.Impossible, null, _sessionGeneration);
     }
 
     /// <summary>确认一次交换：把候选工作区设为当前工作区并立即重排窗口。</summary>
@@ -720,14 +749,15 @@ public sealed class ZoneSession : IDisposable
         }
 
         Workspace = result.Candidate;
+        _pinnedByMin.Clear();
         _dragHook?.Refresh(Workspace);
         Apply(Workspace);
         return true;
     }
 
     private static bool ExceedsArea(WindowInfo window, WindowRect area) =>
-        Math.Max(window.MinWidth, 120) > area.Width ||
-        Math.Max(window.MinHeight, 90) > area.Height;
+        ZoneWorkspace.DeclaredMinWidth(window) > area.Width ||
+        ZoneWorkspace.DeclaredMinHeight(window) > area.Height;
 
     /// <summary>
     /// 工作区窗口：只套 DWM 强调色边框，**不改窗口样式**。
@@ -880,7 +910,7 @@ public sealed class ZoneSession : IDisposable
             return;
         }
 
-        if (result.Outcome == ZoneSwapOutcome.NeedsDividerAdjustment)
+        if (result.Outcome is ZoneSwapOutcome.NeedsDividerAdjustment or ZoneSwapOutcome.Reordered)
         {
             if (SwapConfirmationRequested == null)
             {
@@ -1950,6 +1980,23 @@ public sealed class ZoneSession : IDisposable
                     return;
                 }
 
+                // 放不下时先尝试保持所有窗口、只换排列；失败后再考虑最小化。
+                var arranged = ZoneArrangement.FindForWindows(
+                    Kind, candidates, area, gap, _getColumnsLimit(),
+                    allowMainSwap: false, out _);
+                if (arranged != null)
+                {
+                    Workspace = arranged;
+                    _pinnedByMin.Clear();
+                    _dragHook?.Refresh(arranged);
+                    Apply(arranged);
+                    UpdateWindowHandles(candidates);
+                    StatusRequested?.Invoke(
+                        Loc.F($"分区模式（{LayoutNames.Display(Kind)}）：已重排其它窗口以放下最小尺寸"),
+                        ZoneStatusLevel.Info);
+                    return;
+                }
+
                 // 关窗 / 最小化触发时没有新窗口：不要走“最小化几个窗口腾空间”的询问，
                 // 也不要把别的窗口最小化；保持原布局并说明。
                 if (newcomers.Count == 0)
@@ -2057,10 +2104,11 @@ public sealed class ZoneSession : IDisposable
 
     // ---------------- 规划 ----------------
 
-    /// <summary>每个窗口分到的格子都不小于它声明的最小尺寸。</summary>
+    /// <summary>每个窗口分到的格子都不小于它声明的最小尺寸（含绝对下限）。</summary>
     private static bool ZoneFits(ZoneWorkspace workspace) =>
         workspace.Compute().All(p =>
-            p.Rect.Width >= p.Window.MinWidth && p.Rect.Height >= p.Window.MinHeight);
+            p.Rect.Width >= ZoneWorkspace.DeclaredMinWidth(p.Window) &&
+            p.Rect.Height >= ZoneWorkspace.DeclaredMinHeight(p.Window));
 
     private void PreserveRatios(ZoneWorkspace workspace, int windowCount)
     {

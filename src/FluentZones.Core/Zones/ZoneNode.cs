@@ -59,6 +59,9 @@ public enum ZoneSwapOutcome
     /// <summary>交换后需要调整与目标槽位相关的分隔线才能满足最小尺寸。</summary>
     NeedsDividerAdjustment,
 
+    /// <summary>交换后需要重排其它窗口（保持当前拓扑）才能放下。</summary>
+    Reordered,
+
     /// <summary>交换不可行（窗口比整块区域还大，或调整分界线也放不下）。</summary>
     Impossible,
 }

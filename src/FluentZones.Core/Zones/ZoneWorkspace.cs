@@ -154,8 +154,8 @@ public sealed class ZoneWorkspace
     }
 
     private static bool MeetsMinimum(ZonePlacement placement) =>
-        placement.Rect.Width >= Math.Max(placement.Window.MinWidth, 120) &&
-        placement.Rect.Height >= Math.Max(placement.Window.MinHeight, 90);
+        placement.Rect.Width >= DeclaredMinWidth(placement.Window) &&
+        placement.Rect.Height >= DeclaredMinHeight(placement.Window);
 
     private (ZoneNode Node, WindowRect Region)? FindSeparatingSplit(
         ZoneNode node, WindowRect rect, ZoneNode target, ZoneNode main)
@@ -251,8 +251,16 @@ public sealed class ZoneWorkspace
     // 舒适尺寸（有效像素）：一次性布局和工作区共用的分配下限，避免切出一排细条。
     private const double ComfortWidth = 400;
     private const double ComfortHeight = 320;
-    private const int AbsoluteMinWidth = 120;
-    private const int AbsoluteMinHeight = 90;
+    public const int AbsoluteMinWidth = 120;
+    public const int AbsoluteMinHeight = 90;
+
+    /// <summary>窗口声明的最小宽度，最低不低于 <see cref="AbsoluteMinWidth"/>。</summary>
+    public static int DeclaredMinWidth(WindowInfo window) =>
+        Math.Max(window.MinWidth, AbsoluteMinWidth);
+
+    /// <summary>窗口声明的最小高度，最低不低于 <see cref="AbsoluteMinHeight"/>。</summary>
+    public static int DeclaredMinHeight(WindowInfo window) =>
+        Math.Max(window.MinHeight, AbsoluteMinHeight);
 
     /// <summary>
     /// 左右并排的多行规划：每行最多 <paramref name="perRowLimit"/> 个（0 = 不设上限），
@@ -762,13 +770,8 @@ public sealed class ZoneWorkspace
     /// 排列的可行性：先把分隔线推到满足最小尺寸（FitToMinimumSizes），再确认每一格都不小于
     /// 窗口声明的最小尺寸。与调用方（LayoutService / ZoneSession）的检查用同一个下限。
     /// </summary>
-    private static bool FitsAfterMinimumFit(ZoneWorkspace workspace)
-    {
-        workspace.FitToMinimumSizes();
-        return workspace.Compute().All(p =>
-            p.Rect.Width >= Math.Max(p.Window.MinWidth, AbsoluteMinWidth) &&
-            p.Rect.Height >= Math.Max(p.Window.MinHeight, AbsoluteMinHeight));
-    }
+    private static bool FitsAfterMinimumFit(ZoneWorkspace workspace) =>
+        workspace.TryFitToMinimumSizes();
 
     private static List<int[]> Permutations(int[] items)
     {
@@ -918,6 +921,46 @@ public sealed class ZoneWorkspace
     public void FitToMinimumSizes()
     {
         Fit(Root, Area);
+    }
+
+    /// <summary>
+    /// 按当前拓扑拟合分界线，再逐叶检查是否达到声明最小尺寸。
+    /// 搜索排列时统一用这个入口，避免“搜索认为可行、Apply 却认为不可行”。
+    /// </summary>
+    public bool TryFitToMinimumSizes()
+    {
+        FitToMinimumSizes();
+        return Compute().All(MeetsMinimum);
+    }
+
+    /// <summary>把一组窗口按叶子顺序重新分配到当前拓扑上；数量不一致则失败。</summary>
+    public bool ReassignWindows(IReadOnlyList<WindowInfo> windowsInOrder)
+    {
+        var leaves = new List<ZoneNode>();
+        CollectLeaves(Root, leaves);
+        if (leaves.Count != windowsInOrder.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < leaves.Count; i++)
+        {
+            leaves[i].Window = windowsInOrder[i];
+        }
+
+        return true;
+    }
+
+    private static void CollectLeaves(ZoneNode node, List<ZoneNode> leaves)
+    {
+        if (node.Window != null)
+        {
+            leaves.Add(node);
+            return;
+        }
+
+        CollectLeaves(node.First!, leaves);
+        CollectLeaves(node.Second!, leaves);
     }
 
     private void Fit(ZoneNode node, WindowRect rect)

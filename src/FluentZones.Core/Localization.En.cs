@@ -24,6 +24,10 @@ public static partial class Loc
         { "README 与已知限制", "README and known limits" },
         { "问题反馈", "Report an issue" },
         { "自由使用与修改", "Free to use and modify" },
+        { "会保持当前布局，只调整其它窗口的槽位；是否继续？", "The layout stays the same; only other slots are rearranged. Continue?" },
+        { "会调整相关分界线以放下最小尺寸；是否继续？", "Related dividers will be adjusted to fit the minimum sizes. Continue?" },
+        { "重排并交换", "Rearrange and swap" },
+        { "，已重排其它槽位", ", other slots rearranged" },
         { "分区模式热键 Ctrl+Alt+Z 注册失败：", "Failed to register zone hotkey Ctrl+Alt+Z: " },
         { "分区模式已开启：选一个布局（卡片或 Ctrl+Alt+1..5）进入工作区", "Zone mode is on: pick a layout (card or Ctrl+Alt+1..5) to enter the workspace" },
         { "就绪：Ctrl+Alt+Z 开关分区模式；选布局进入工作区", "Ready: Ctrl+Alt+Z toggles zone mode; pick a layout to enter the workspace" },
@@ -296,6 +300,8 @@ public static partial class Loc
 
     private static readonly Dictionary<string, string> EnglishFormats = new(StringComparer.Ordinal)
     {
+        { "「{0}」和「{1}」交换后，原窗口塞不进槽位，需要重排其它窗口才能放下。\n\n", "After swapping \"{0}\" and \"{1}\", the original window no longer fits its slot. Other slots must be rearranged.\n\n" },
+        { "分区模式（{0}）：已重排其它窗口以放下最小尺寸", "Zone mode ({0}): other windows rearranged to fit minimum sizes" },
         { "{0}　{1}\nShift + 热键 = 作用于所有显示器", "{0}　{1}\nShift + hotkey = all monitors" },
         { "{0}设置", "{0} settings" },
         { "{0}暂无可调参数", "{0} has no options" },
