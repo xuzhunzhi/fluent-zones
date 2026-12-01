@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
@@ -116,7 +117,12 @@ public sealed partial class MainWindow : Window
 
         Title = "Fluent Zones";
         AppWindow.Title = "Fluent Zones";
-        RootGrid.Loaded += (_, _) => FitWindowToWorkArea();
+        RootGrid.Loaded += (_, _) =>
+        {
+            FitWindowToWorkArea();
+            UiLocalizer.Apply(RootGrid);
+            UiLocalizer.ApplyNavigationItems(Nav);
+        };
 
         ApplyMaterial();
         ExtendsContentIntoTitleBar = true;
@@ -129,6 +135,7 @@ public sealed partial class MainWindow : Window
         ApplyOptionsToUi();
         BuildHotkeyRows();
         BuildAboutLinks();
+        AboutHero.SizeChanged += (_, e) => UpdateAboutHeroLayout(e.NewSize.Width);
 
         SetVersionText();
         Nav.SelectedItem = Nav.MenuItems[0];
@@ -230,18 +237,56 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private bool IsDarkTheme() => _settings.Theme switch
+    {
+        AppTheme.Dark => true,
+        AppTheme.Light => false,
+        _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
+    };
+
     private void TryStyleTitleBar()
     {
         try
         {
-            var titleBar = AppWindow.TitleBar;
-            titleBar.ButtonBackgroundColor = Colors.Transparent;
-            titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+            StyleTitleBar(AppWindow.TitleBar, IsDarkTheme(), fillBackground: false);
         }
         catch
         {
             // 某些系统版本不支持自定义标题栏颜色
         }
+    }
+
+    private static void StyleTitleBar(AppWindowTitleBar titleBar, bool dark, bool fillBackground)
+    {
+        if (fillBackground)
+        {
+            var background = dark
+                ? ColorHelper.FromArgb(0xFF, 0x20, 0x20, 0x20)
+                : ColorHelper.FromArgb(0xFF, 0xF3, 0xF3, 0xF3);
+            titleBar.BackgroundColor = background;
+            titleBar.InactiveBackgroundColor = background;
+        }
+
+        titleBar.ButtonBackgroundColor = Colors.Transparent;
+        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+
+        var foreground = dark ? Colors.White : Colors.Black;
+        var inactive = dark
+            ? ColorHelper.FromArgb(0x99, 0xFF, 0xFF, 0xFF)
+            : ColorHelper.FromArgb(0x99, 0x00, 0x00, 0x00);
+        var hoverBackground = dark
+            ? ColorHelper.FromArgb(0x18, 0xFF, 0xFF, 0xFF)
+            : ColorHelper.FromArgb(0x10, 0x00, 0x00, 0x00);
+        var pressedBackground = dark
+            ? ColorHelper.FromArgb(0x30, 0xFF, 0xFF, 0xFF)
+            : ColorHelper.FromArgb(0x20, 0x00, 0x00, 0x00);
+
+        titleBar.ButtonForegroundColor = foreground;
+        titleBar.ButtonInactiveForegroundColor = inactive;
+        titleBar.ButtonHoverForegroundColor = foreground;
+        titleBar.ButtonHoverBackgroundColor = hoverBackground;
+        titleBar.ButtonPressedForegroundColor = foreground;
+        titleBar.ButtonPressedBackgroundColor = pressedBackground;
     }
 
     private void OnClosed(object sender, WindowEventArgs args)
@@ -497,6 +542,24 @@ public sealed partial class MainWindow : Window
         {
             content.RequestedTheme = theme;
         }
+
+        // 扩展标题栏的按钮由 DWM 绘制，不会跟随 RootGrid.RequestedTheme；
+        // 深色模式必须显式把前景色/悬停背景改成浅色，否则右上角是黑图标。
+        TryStyleTitleBar();
+        if (_whitelistWindow != null)
+        {
+            try
+            {
+                StyleTitleBar(_whitelistWindow.AppWindow.TitleBar, IsDarkTheme(), fillBackground: true);
+            }
+            catch
+            {
+                // 标准标题栏不支持自定义颜色时忽略
+            }
+        }
+
+        // 主题变化后重新挂一次材质，避免切换深色时亚克力/云母没有重绘。
+        ApplyMaterial();
     }
 
     private void SyncThemeCombo()
@@ -589,6 +652,7 @@ public sealed partial class MainWindow : Window
         Loc.Set(_settings.Language);
 
         UiLocalizer.Apply(RootGrid);
+        UiLocalizer.ApplyNavigationItems(Nav);
 
         BuildLayoutCards();
         BuildHotkeyRows();
@@ -675,8 +739,7 @@ public sealed partial class MainWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = LayoutNames.Description(kind),
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 2,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -803,8 +866,7 @@ public sealed partial class MainWindow : Window
                 Text = Loc.F($"窗口比格子多时，多出来的会被最小化（按 Z 序，最久没用的先下去），") +
                        Loc.F($"Ctrl+Alt+0 可一起还原。范围 {AppSettings.GridLimitMin}–{AppSettings.GridLimitMax}。"),
                 TextWrapping = TextWrapping.Wrap,
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
             });
             content.Children.Add(limitBox);
 
@@ -882,8 +944,7 @@ public sealed partial class MainWindow : Window
                 Text = Loc.F($"窗口按每行 3 或 4 个排列，放不下的自动换到下一行。") +
                        Loc.F($"范围 {AppSettings.ColumnsLimitMin}–{AppSettings.ColumnsLimitMax} 列。"),
                 TextWrapping = TextWrapping.Wrap,
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
             });
             content.Children.Add(combo);
 
@@ -936,7 +997,7 @@ public sealed partial class MainWindow : Window
             Glyph = "\uE7A7",
             FontSize = 22,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"],
+            Style = (Style)Application.Current.Resources["AccentFontIconStyle"],
         });
 
         stack.Children.Add(new TextBlock
@@ -948,8 +1009,7 @@ public sealed partial class MainWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = Loc.T("把窗口放回上一次排列之前的位置"),
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 2,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -1089,7 +1149,7 @@ public sealed partial class MainWindow : Window
         {
             Text = text,
             FontSize = 11,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
         };
 
         var border = new Border
@@ -1174,6 +1234,19 @@ public sealed partial class MainWindow : Window
         HotkeysPanel.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
         AboutPanel.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
+
+        // 折叠的面板在启动时不在可视化树里，首次打开时再按当前语言扫一遍。
+        FrameworkElement? active = tag switch
+        {
+            "prefs" => PrefsPanel,
+            "hotkeys" => HotkeysPanel,
+            "settings" => SettingsPanel,
+            "about" => AboutPanel,
+            _ => HomePanel,
+        };
+        UiLocalizer.Apply(active);
+        UiLocalizer.ApplyNavigationItems(sender);
+
         ContentScroller.ChangeView(null, 0, null, true);
     }
 
@@ -1367,61 +1440,88 @@ public sealed partial class MainWindow : Window
 
     private void SetStartupCardHover(bool hover)
     {
-        var key = hover
-            ? "CardBackgroundFillColorSecondaryBrush"
-            : "CardBackgroundFillColorDefaultBrush";
-        if (Application.Current.Resources[key] is Brush brush)
-        {
-            StartupCard.Background = brush;
-        }
+        StartupCard.Style = (Style)Application.Current.Resources[
+            hover ? "StartupCardHoverStyle" : "StartupCardNormalStyle"];
     }
 
-    /// <summary>开关右侧的状态文字（Windows 设置里是「关/开 + 开关」的顺序）。</summary>
+    /// <summary>关于页的资源磁贴：每个磁贴是一个可点击卡片，2 列排布，最后一项占满整行。</summary>
     private void BuildAboutLinks()
     {
         AboutLinksHost.Children.Clear();
-        AddAboutLink("\uE8A7", Loc.T("GitHub 仓库"), "https://github.com/xuzhunzhi/fluent-zones");
-        AddAboutLink("\uE736", Loc.T("README（功能与已知限制）"), "https://github.com/xuzhunzhi/fluent-zones/blob/main/README.md");
-        AddAboutLink("\uE73E", "MIT License", "https://github.com/xuzhunzhi/fluent-zones/blob/main/LICENSE");
+
+        var links = new (string Glyph, string Title, string Subtitle, string Url)[]
+        {
+            ("\uE8A7", "GitHub 仓库", "源码、提交与版本", "https://github.com/xuzhunzhi/fluent-zones"),
+            ("\uE896", "最新版本", "下载与更新日志", "https://github.com/xuzhunzhi/fluent-zones/releases/latest"),
+            ("\uE736", "使用说明", "README 与已知限制", "https://github.com/xuzhunzhi/fluent-zones/blob/main/README.md"),
+            ("\uE7BA", "问题反馈", "GitHub Issues", "https://github.com/xuzhunzhi/fluent-zones/issues"),
+            ("\uE73E", "MIT License", "自由使用与修改", "https://github.com/xuzhunzhi/fluent-zones/blob/main/LICENSE"),
+        };
+
+        for (var i = 0; i < links.Length; i++)
+        {
+            var tile = CreateAboutTile(links[i].Glyph, links[i].Title, links[i].Subtitle, links[i].Url);
+            Grid.SetColumn(tile, i % 2);
+            Grid.SetRow(tile, i / 2);
+            if (i == links.Length - 1)
+            {
+                Grid.SetColumnSpan(tile, 2);
+            }
+
+            AboutLinksHost.Children.Add(tile);
+        }
     }
 
-    private void AddAboutLink(string glyph, string text, string url)
+    private Button CreateAboutTile(string glyph, string title, string subtitle, string url)
     {
-        var row = new Grid
-        {
-            ColumnSpacing = 12,
-            Padding = new Thickness(16, 12, 12, 12),
-        };
+        var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var icon = new FontIcon { Glyph = glyph, FontSize = 16 };
-        icon.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var icon = new FontIcon
+        {
+            Glyph = glyph,
+            FontSize = 18,
+            VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)Application.Current.Resources["AccentFontIconStyle"],
+        };
         row.Children.Add(icon);
 
-        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(label, 1);
-        row.Children.Add(label);
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock
+        {
+            Text = Loc.T(title),
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = Loc.T(subtitle),
+            Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
 
-        var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 12 };
-        chevron.Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"];
+        var chevron = new FontIcon
+        {
+            Glyph = "\uE76C",
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)Application.Current.Resources["TertiaryFontIconStyle"],
+        };
         Grid.SetColumn(chevron, 2);
         row.Children.Add(chevron);
-
-        var hover = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"];
-        var transparent = new SolidColorBrush(Colors.Transparent);
 
         var button = new Button
         {
             Content = row,
-            Background = transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
+            Style = (Style)Application.Current.Resources["AboutTileButtonStyle"],
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            CornerRadius = new CornerRadius(6),
         };
+        AutomationProperties.SetName(button, $"{Loc.T(title)} - {Loc.T(subtitle)}");
+        ToolTipService.SetToolTip(button, url);
 
         button.Click += async (_, _) =>
         {
@@ -1435,10 +1535,29 @@ public sealed partial class MainWindow : Window
             }
         };
 
-        button.PointerEntered += (_, _) => button.Background = hover;
-        button.PointerExited += (_, _) => button.Background = transparent;
+        return button;
+    }
 
-        AboutLinksHost.Children.Add(button);
+    private void UpdateAboutHeroLayout(double width)
+    {
+        var narrow = width > 0 && width < 620;
+        AboutHeroArt.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        AboutHeroArtColumn.Width = narrow ? new GridLength(0) : new GridLength(220);
+    }
+
+    private void CopySettingsPath_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(SettingsStore.FilePath);
+            Clipboard.SetContent(package);
+            UpdateStatus("设置路径已复制", StatusLevel.Success);
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus("复制失败：" + ex.Message, StatusLevel.Error);
+        }
     }
 
     private static void UpdateToggleText(TextBlock label, ToggleSwitch toggle)
@@ -1601,8 +1720,7 @@ public sealed partial class MainWindow : Window
             {
                 HotkeyRowsHost.Children.Add(new Rectangle
                 {
-                    Height = 1,
-                    Fill = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                    Style = (Style)Application.Current.Resources["HotkeyDividerStyle"],
                 });
             }
 
@@ -1623,8 +1741,7 @@ public sealed partial class MainWindow : Window
             var hint = new TextBlock
             {
                 Text = Loc.T("未注册"),
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
             };
             label.Children.Add(hint);
 
@@ -2637,8 +2754,7 @@ public sealed partial class MainWindow : Window
             WhitelistRowsHost.Children.Add(new TextBlock
             {
                 Text = Loc.T("还没有白名单规则"),
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
             });
             return;
         }
@@ -2711,6 +2827,15 @@ public sealed partial class MainWindow : Window
             };
         }
 
+        try
+        {
+            StyleTitleBar(window.AppWindow.TitleBar, IsDarkTheme(), fillBackground: true);
+        }
+        catch
+        {
+            // 标准标题栏不支持自定义颜色时忽略
+        }
+
         window.AppWindow.Resize(new SizeInt32(1040, 680));
         window.Closed += (_, _) =>
         {
@@ -2766,8 +2891,7 @@ public sealed partial class MainWindow : Window
             content.Children.Add(new TextBlock
             {
                 Text = Loc.T("匹配不区分大小写；白名单窗口不会进入分区，也不会参与重排。"),
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Style = (Style)Application.Current.Resources["SecondaryCaptionTextBlockStyle"],
                 TextWrapping = TextWrapping.Wrap,
             });
 
@@ -3031,13 +3155,10 @@ public sealed partial class MainWindow : Window
 
         if (_highlightedCard != null && _highlightedCard != card)
         {
-            _highlightedCard.BorderThickness = new Thickness(1);
-            _highlightedCard.BorderBrush =
-                (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+            _highlightedCard.Style = (Style)Application.Current.Resources["LayoutCardButtonStyle"];
         }
 
-        card.BorderThickness = new Thickness(2);
-        card.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        card.Style = (Style)Application.Current.Resources["HighlightedLayoutCardStyle"];
         _highlightedCard = card;
     }
 
@@ -3055,15 +3176,15 @@ public sealed partial class MainWindow : Window
             _ => "\uE946",
         };
 
-        var brushKey = level switch
+        var styleKey = level switch
         {
-            StatusLevel.Success => "SystemFillColorSuccessBrush",
-            StatusLevel.Warn => "SystemFillColorCautionBrush",
-            StatusLevel.Error => "SystemFillColorCriticalBrush",
-            _ => "TextFillColorSecondaryBrush",
+            StatusLevel.Success => "SuccessFontIconStyle",
+            StatusLevel.Warn => "WarningFontIconStyle",
+            StatusLevel.Error => "ErrorFontIconStyle",
+            _ => "SecondaryFontIconStyle",
         };
 
-        ToastIcon.Foreground = (Brush)Application.Current.Resources[brushKey];
+        ToastIcon.Style = (Style)Application.Current.Resources[styleKey];
         ShowToast();
     }
 
@@ -3128,8 +3249,8 @@ public sealed partial class MainWindow : Window
     private void SetHint(HotkeyRow row, string text, bool isError)
     {
         row.HintText.Text = text;
-        row.HintText.Foreground = (Brush)Application.Current.Resources[
-            isError ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
+        row.HintText.Style = (Style)Application.Current.Resources[
+            isError ? "CriticalCaptionTextBlockStyle" : "SecondaryCaptionTextBlockStyle"];
     }
 
     private sealed class HotkeyRow

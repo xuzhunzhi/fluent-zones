@@ -22,6 +22,29 @@ internal static class UiLocalizer
         Walk(root);
     }
 
+    /// <summary>
+    /// NavigationView 的菜单项由 ItemsRepeater 生成，启动时不一定在可视化树里；
+    /// 直接对菜单项对象再扫一遍，保证英文启动时导航文字也一起切换。
+    /// </summary>
+    public static void ApplyNavigationItems(NavigationView nav)
+    {
+        foreach (var item in nav.MenuItems)
+        {
+            if (item is DependencyObject dependencyObject)
+            {
+                Walk(dependencyObject);
+            }
+        }
+
+        foreach (var item in nav.FooterMenuItems)
+        {
+            if (item is DependencyObject dependencyObject)
+            {
+                Walk(dependencyObject);
+            }
+        }
+    }
+
     private static void Walk(DependencyObject node)
     {
         // 白名单表格里的文字是用户数据（窗口标题、进程名），不要拿它们做翻译。

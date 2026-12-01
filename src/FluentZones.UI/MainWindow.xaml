@@ -36,6 +36,12 @@
                         IsPaneToggleButtonVisible="True"
                         IsTitleBarAutoPaddingEnabled="False"
                         SelectionChanged="Nav_SelectionChanged">
+            <NavigationView.Resources>
+                <!-- 让内容区和导航栏透出窗口材质；深色模式下亚克力才不会像纯色面板 -->
+                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+            </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="首页" Tag="home">
                     <NavigationViewItem.Icon>
@@ -510,56 +516,210 @@
 
                 <!-- 关于 -->
                 <StackPanel x:Name="AboutPanel" Spacing="20" Visibility="Collapsed">
-                    <TextBlock Text="关于" Style="{StaticResource SubtitleTextBlockStyle}" />
-
-                    <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
-                        <Border Width="64" Height="64" CornerRadius="14"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                            <Image Source="Assets/icon-preview.png" Width="52" Height="52" />
+                    <!-- 顶部横幅：渐变底色 + 三扇窗装饰，参考 BetterLyrics 的关于页，但保持 Fluent Zones 的视觉语言 -->
+                    <!-- 沉浸式顶部横幅：渐变直接铺在页面上，向底部淡出，不套大圆角卡片 -->
+                    <Grid x:Name="AboutHero" Height="300" Margin="-24,-12,-24,0">
+                        <Border Opacity="0.52" IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0.35,1">
+                                    <GradientStop Color="{ThemeResource SystemAccentColorLight2}" Offset="0" />
+                                    <GradientStop Color="{ThemeResource SystemAccentColorLight3}" Offset="0.45" />
+                                    <GradientStop Color="Transparent" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
                         </Border>
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="Fluent Zones" Style="{StaticResource TitleTextBlockStyle}" FontSize="28" />
-                            <TextBlock x:Name="VersionText" Text="版本 0.1.0"
-                                       Style="{StaticResource BodyTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
+
+                        <Ellipse Width="420" Height="420" Margin="0,-230,-110,0"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top"
+                                 Opacity="0.16" IsHitTestVisible="False">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="{ThemeResource SystemAccentColor}" Offset="0" />
+                                    <GradientStop Color="Transparent" Offset="1" />
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+
+                        <Grid x:Name="AboutHeroArt" Width="220" Height="150"
+                              Margin="0,0,24,0"
+                              HorizontalAlignment="Right" VerticalAlignment="Center"
+                              IsHitTestVisible="False">
+                            <Canvas>
+                                <Border Canvas.Left="0" Canvas.Top="52" Width="140" Height="76"
+                                        CornerRadius="10" Opacity="0.42"
+                                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1" />
+                                <Border Canvas.Left="26" Canvas.Top="26" Width="140" Height="76"
+                                        CornerRadius="10" Opacity="0.62"
+                                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1" />
+                                <Border Canvas.Left="52" Canvas.Top="0" Width="150" Height="92"
+                                        CornerRadius="10" Opacity="0.96"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1">
+                                    <Grid Padding="7">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="9" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <Border Width="48" Height="4" HorizontalAlignment="Left"
+                                                CornerRadius="2"
+                                                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                Opacity="0.75" />
+                                        <Grid Grid.Row="1" Margin="0,5,0,0" ColumnSpacing="4" RowSpacing="4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+                                            <Border Grid.RowSpan="2" CornerRadius="5"
+                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    Opacity="0.18" />
+                                            <Border Grid.Column="1" CornerRadius="5"
+                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    Opacity="0.10" />
+                                            <Border Grid.Column="1" Grid.Row="1" CornerRadius="5"
+                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    Opacity="0.10" />
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </Canvas>
+                        </Grid>
+
+                        <Grid Padding="24,24,24,0" ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition x:Name="AboutHeroArtColumn" Width="220" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Spacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                    <Border Width="68" Height="68" CornerRadius="16"
+                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1">
+                                        <Image Source="Assets/icon-preview.png" Width="52" Height="52" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="Fluent Zones"
+                                                   Style="{StaticResource TitleTextBlockStyle}"
+                                                   FontSize="34" />
+                                        <TextBlock Text="把窗口，放得刚刚好。"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Text="Windows 窗口布局与分区工具"
+                                           Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Style="{StaticResource AboutPillStyle}">
+                                        <TextBlock x:Name="VersionText" Text="版本 0.1.0"
+                                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </Border>
+                                    <Border Style="{StaticResource AboutPillStyle}">
+                                        <TextBlock Text="MIT License"
+                                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </Border>
+                                    <Border Style="{StaticResource AboutPillStyle}">
+                                        <TextBlock Text="WinUI 3"
+                                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+
+                    <!-- 资源磁贴 -->
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="资源" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <Grid x:Name="AboutLinksHost" ColumnSpacing="10" RowSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                        </Grid>
                     </StackPanel>
+
+                    <!-- 本机数据 / 构建信息 -->
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource CardBorderStyle}" Padding="16,14">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="16"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="本机数据" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                </StackPanel>
+                                <TextBlock Text="设置与日志保存在本机"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="%LOCALAPPDATA%\FluentZones\settings.json"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                           IsTextSelectionEnabled="True"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="打开文件夹" Click="OpenSettingsFolder_Click" />
+                                    <Button Content="复制路径" Click="CopySettingsPath_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Padding="16,14">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE943;" FontSize="16"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="构建信息" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                </StackPanel>
+                                <TextBlock Text="使用 WinUI 3 与 Windows App SDK 构建"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Border Style="{StaticResource AboutPillStyle}">
+                                        <TextBlock Text="WinUI 3" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </Border>
+                                    <Border Style="{StaticResource AboutPillStyle}">
+                                        <TextBlock Text="Windows App SDK" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </Border>
+                                    <Border Style="{StaticResource AboutPillStyle}">
+                                        <TextBlock Text=".NET 8" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
 
                     <TextBlock Text="Fluent 风格的 Windows 窗口布局 / 分区工具：按最小尺寸智能排布、可拖拽分区、全局热键，也能操作管理员程序的窗口。"
-                               TextWrapping="Wrap" Style="{StaticResource BodyTextBlockStyle}" />
-
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="链接" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <Border Style="{StaticResource CardBorderStyle}" Padding="0">
-                            <StackPanel x:Name="AboutLinksHost" />
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="本机数据" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <Border Style="{StaticResource CardBorderStyle}" Padding="16,14">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE8B7;" FontSize="16"
-                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="设置保存在 settings.json" />
-                                    <TextBlock Text="%LOCALAPPDATA%\FluentZones\settings.json"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               IsTextSelectionEnabled="True" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </StackPanel>
-
-                    <TextBlock Text="MIT License"
+                               TextWrapping="Wrap" MaxWidth="720"
+                               HorizontalAlignment="Center" TextAlignment="Center"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                               TextWrapping="Wrap" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                    <StackPanel Spacing="3" Margin="0,2,0,10" HorizontalAlignment="Center">
+                        <TextBlock Text="感谢使用 Fluent Zones"
+                                   HorizontalAlignment="Center"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="© 2026 XuZhunzhi · MIT License"
+                                   HorizontalAlignment="Center"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
                 </StackPanel>
 
             </StackPanel>
