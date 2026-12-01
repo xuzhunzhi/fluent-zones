@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace FluentZones.Core;
 
@@ -67,15 +67,15 @@ public sealed class WindowRule
 
             if (MatchClass && ClassName.Length > 0)
             {
-                parts.Add($"类 {ClassName}");
+                parts.Add(Loc.F($"类 {ClassName}"));
             }
 
             if (MatchTitle && TitleContains.Length > 0)
             {
-                parts.Add($"标题含“{TitleContains}”");
+                parts.Add(Loc.F($"标题含“{TitleContains}”"));
             }
 
-            return parts.Count > 0 ? string.Join(" · ", parts) : "(空规则)";
+            return parts.Count > 0 ? string.Join(" · ", parts) : Loc.T("(空规则)");
         }
     }
 

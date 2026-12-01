@@ -1,4 +1,4 @@
-namespace FluentZones.Core;
+﻿namespace FluentZones.Core;
 
 /// <summary>状态栏消息级别（Core 不认识 WinUI 的颜色/图标，由界面负责映射）。</summary>
 public enum ZoneStatusLevel
@@ -207,7 +207,7 @@ public sealed class ZoneSession : IDisposable
 
         if (windows.Count == 0)
         {
-            StatusRequested?.Invoke("分区模式：没有可参与分区的窗口", ZoneStatusLevel.Warn);
+            StatusRequested?.Invoke(Loc.T("分区模式：没有可参与分区的窗口"), ZoneStatusLevel.Warn);
             return false;
         }
 
@@ -227,10 +227,10 @@ public sealed class ZoneSession : IDisposable
             {
                 StatusRequested?.Invoke(
                     IsActive
-                        ? $"分区模式（{LayoutNames.Display(kind)}）：需要把「{swap.Title}」换到主窗才能排下，" +
-                          "未获允许，保持原布局"
-                        : $"分区模式（{LayoutNames.Display(kind)}）：需要把「{swap.Title}」换到主窗才能排下，" +
-                          "未获允许，无法进入",
+                        ? Loc.F($"分区模式（{LayoutNames.Display(kind)}）：需要把「{swap.Title}」换到主窗才能排下，") +
+                          Loc.T("未获允许，保持原布局")
+                        : Loc.F($"分区模式（{LayoutNames.Display(kind)}）：需要把「{swap.Title}」换到主窗才能排下，") +
+                          Loc.T("未获允许，无法进入"),
                     ZoneStatusLevel.Warn);
                 return false;
             }
@@ -292,7 +292,7 @@ public sealed class ZoneSession : IDisposable
 
                     _pendingShow.ExceptWith(newcomers.Select(w => w.Handle));
                     StatusRequested?.Invoke(
-                        "分区模式：新窗口未加入（工作区放不下）", ZoneStatusLevel.Warn);
+                        Loc.T("分区模式：新窗口未加入（工作区放不下）"), ZoneStatusLevel.Warn);
                     return false;
                 }
 
@@ -310,8 +310,8 @@ public sealed class ZoneSession : IDisposable
                 // 与 SyncAsync 的“放不下”处理一致：不静默应用，也不把窗口压到最小尺寸以下
                 StatusRequested?.Invoke(
                     IsActive
-                        ? $"分区模式（{LayoutNames.Display(kind)}）：窗口最小尺寸放不下，保持原布局"
-                        : $"分区模式（{LayoutNames.Display(kind)}）：窗口最小尺寸放不下，无法进入",
+                        ? Loc.F($"分区模式（{LayoutNames.Display(kind)}）：窗口最小尺寸放不下，保持原布局")
+                        : Loc.F($"分区模式（{LayoutNames.Display(kind)}）：窗口最小尺寸放不下，无法进入"),
                     ZoneStatusLevel.Warn);
                 return false;
             }
@@ -400,7 +400,7 @@ public sealed class ZoneSession : IDisposable
         if (notifyStatus)
         {
             StatusRequested?.Invoke(
-                "已退出分区模式，Ctrl+Alt+0 可还原到进入前的位置", ZoneStatusLevel.Info);
+                Loc.T("已退出分区模式，Ctrl+Alt+0 可还原到进入前的位置"), ZoneStatusLevel.Info);
         }
     }
 
@@ -608,9 +608,9 @@ public sealed class ZoneSession : IDisposable
         if (fixedWindows.Count > 0 && !_fixedSizeNotified && !addedToWhitelist)
         {
             _fixedSizeNotified = true;
-            var reason = fixedWindows[0].IsLayered ? "分层窗口" : "固定大小窗口";
+            var reason = fixedWindows[0].IsLayered ? Loc.T("分层窗口") : Loc.T("固定大小窗口");
             StatusRequested?.Invoke(
-                $"分区模式：{reason}不参与分区：{fixedWindows[0].Title}",
+                Loc.F($"分区模式：{reason}不参与分区：{fixedWindows[0].Title}"),
                 ZoneStatusLevel.Warn);
         }
 
@@ -628,7 +628,7 @@ public sealed class ZoneSession : IDisposable
         }
 
         _whitelistIgnoredNotified = true;
-        StatusRequested?.Invoke("分区模式：白名单窗口已忽略", ZoneStatusLevel.Info);
+        StatusRequested?.Invoke(Loc.T("分区模式：白名单窗口已忽略"), ZoneStatusLevel.Info);
     }
 
     // ---------------- 槽位交换 ----------------
@@ -840,7 +840,7 @@ public sealed class ZoneSession : IDisposable
         {
             hook.Dispose();
             StatusRequested?.Invoke(
-                "分区模式：标题栏交换不可用（" + ex.Message + "）", ZoneStatusLevel.Warn);
+                Loc.T("分区模式：标题栏交换不可用（") + ex.Message + "）", ZoneStatusLevel.Warn);
         }
     }
 
@@ -1022,7 +1022,7 @@ public sealed class ZoneSession : IDisposable
                 {
                     if (!IsOnWorkspaceMonitor(hwnd))
                     {
-                        DetachWindow(hwnd, "窗口移到了其它显示器");
+                        DetachWindow(hwnd, Loc.T("窗口移到了其它显示器"));
                         return;
                     }
 
@@ -1039,7 +1039,7 @@ public sealed class ZoneSession : IDisposable
                 // 被拖到别的显示器：移出工作区，让剩余窗口重新铺满。
                 if (!IsOnWorkspaceMonitor(hwnd))
                 {
-                    DetachWindow(hwnd, "窗口移到了其它显示器");
+                    DetachWindow(hwnd, Loc.T("窗口移到了其它显示器"));
                     return;
                 }
 
@@ -1248,7 +1248,7 @@ public sealed class ZoneSession : IDisposable
         });
 
         StatusRequested?.Invoke(
-            "分区模式：窗口已最大化（槽位保留），还原后会回到原槽位", ZoneStatusLevel.Info);
+            Loc.T("分区模式：窗口已最大化（槽位保留），还原后会回到原槽位"), ZoneStatusLevel.Info);
     }
 
     private void ScheduleResumeMaximized(IntPtr handle)
@@ -1313,7 +1313,7 @@ public sealed class ZoneSession : IDisposable
             // 拖到了另一台显示器：移出工作区，不再拉回。
             if (!IsOnWorkspaceMonitor(handle))
             {
-                DetachWindow(handle, "窗口移到了其它显示器");
+                DetachWindow(handle, Loc.T("窗口移到了其它显示器"));
                 return;
             }
 
@@ -1364,7 +1364,7 @@ public sealed class ZoneSession : IDisposable
         _placeholders.Clear();
         _detached.Add(handle);
         StatusRequested?.Invoke(
-            $"分区模式：{reason}，已移出工作区（剩余窗口重新铺开）；拖回来可重新入槽",
+            Loc.F($"分区模式：{reason}，已移出工作区（剩余窗口重新铺开）；拖回来可重新入槽"),
             ZoneStatusLevel.Info);
 
         // 不手动改 _windowHandles：让 Sync 看到集合差异后重建，避免把剩余窗口误判成 newcomer。
@@ -1558,7 +1558,7 @@ public sealed class ZoneSession : IDisposable
             {
                 if (!IsOnWorkspaceMonitor(handle))
                 {
-                    DetachWindow(handle, "窗口移到了其它显示器");
+                    DetachWindow(handle, Loc.T("窗口移到了其它显示器"));
                     return;
                 }
 
@@ -1575,7 +1575,7 @@ public sealed class ZoneSession : IDisposable
 
             if (!IsOnWorkspaceMonitor(handle))
             {
-                DetachWindow(handle, "窗口移到了其它显示器");
+                DetachWindow(handle, Loc.T("窗口移到了其它显示器"));
                 return;
             }
         }
@@ -1745,7 +1745,7 @@ public sealed class ZoneSession : IDisposable
             {
                 _fixedSizeNotified = true;
                 StatusRequested?.Invoke(
-                    $"分区模式：固定大小窗口不参与分区：{window.Title}",
+                    Loc.F($"分区模式：固定大小窗口不参与分区：{window.Title}"),
                     ZoneStatusLevel.Warn);
             }
         }
@@ -1837,7 +1837,7 @@ public sealed class ZoneSession : IDisposable
                 _windowHandles.Clear();
                 _lastOrder.Clear();
                 StatusRequested?.Invoke(
-                    "分区模式：所有窗口都已离开，等待窗口恢复后重新入槽", ZoneStatusLevel.Info);
+                    Loc.T("分区模式：所有窗口都已离开，等待窗口恢复后重新入槽"), ZoneStatusLevel.Info);
                 return;
             }
 
@@ -1901,7 +1901,7 @@ public sealed class ZoneSession : IDisposable
                         if (latest.Count == 0 || latestMain == null)
                         {
                             StatusRequested?.Invoke(
-                                "分区模式：窗口在询问期间发生变化，已取消换主窗", ZoneStatusLevel.Warn);
+                                Loc.T("分区模式：窗口在询问期间发生变化，已取消换主窗"), ZoneStatusLevel.Warn);
                             return;
                         }
 
@@ -1914,7 +1914,7 @@ public sealed class ZoneSession : IDisposable
                         if (stillNeedsSwap != null || !ZoneFits(swapped))
                         {
                             StatusRequested?.Invoke(
-                                "分区模式：窗口在询问期间发生变化，未能换主窗", ZoneStatusLevel.Warn);
+                                Loc.T("分区模式：窗口在询问期间发生变化，未能换主窗"), ZoneStatusLevel.Warn);
                             return;
                         }
 
@@ -1924,10 +1924,10 @@ public sealed class ZoneSession : IDisposable
                         UpdateWindowHandles(latest);
 
                         var swapChange = newcomers.Count > 0
-                            ? $"新窗口已加入（{latest.Count} 个，已换主窗）"
-                            : $"窗口已离开（{latest.Count} 个，已换主窗）";
+                            ? Loc.F($"新窗口已加入（{latest.Count} 个，已换主窗）")
+                            : Loc.F($"窗口已离开（{latest.Count} 个，已换主窗）");
                         StatusRequested?.Invoke(
-                            $"分区模式（{LayoutNames.Display(Kind)}）：{swapChange}", ZoneStatusLevel.Info);
+                            Loc.F($"分区模式（{LayoutNames.Display(Kind)}）：{swapChange}"), ZoneStatusLevel.Info);
                         return;
                     }
 
@@ -1943,10 +1943,10 @@ public sealed class ZoneSession : IDisposable
                     UpdateWindowHandles(candidates);
 
                     var change = newcomers.Count > 0
-                        ? $"新窗口已加入（{candidates.Count} 个）"
-                        : $"窗口已离开（{candidates.Count} 个）";
+                        ? Loc.F($"新窗口已加入（{candidates.Count} 个）")
+                        : Loc.F($"窗口已离开（{candidates.Count} 个）");
                     StatusRequested?.Invoke(
-                        $"分区模式（{LayoutNames.Display(Kind)}）：{change}", ZoneStatusLevel.Info);
+                        Loc.F($"分区模式（{LayoutNames.Display(Kind)}）：{change}"), ZoneStatusLevel.Info);
                     return;
                 }
 
@@ -1955,8 +1955,8 @@ public sealed class ZoneSession : IDisposable
                 if (newcomers.Count == 0)
                 {
                     StatusRequested?.Invoke(
-                        $"分区模式（{LayoutNames.Display(Kind)}）：窗口已离开，" +
-                        "剩余窗口最小尺寸放不下，保持原布局", ZoneStatusLevel.Warn);
+                        Loc.F($"分区模式（{LayoutNames.Display(Kind)}）：窗口已离开，") +
+                        Loc.T("剩余窗口最小尺寸放不下，保持原布局"), ZoneStatusLevel.Warn);
                     return;
                 }
 
@@ -1987,7 +1987,7 @@ public sealed class ZoneSession : IDisposable
                 if (victims == null)
                 {
                     StatusRequested?.Invoke(
-                        "分区模式：新窗口最小尺寸比工作区还大，无法加入", ZoneStatusLevel.Warn);
+                        Loc.T("分区模式：新窗口最小尺寸比工作区还大，无法加入"), ZoneStatusLevel.Warn);
                     return;
                 }
 
@@ -2021,7 +2021,7 @@ public sealed class ZoneSession : IDisposable
                     }
 
                     StatusRequested?.Invoke(
-                        "分区模式：新窗口未加入（工作区放不下）", ZoneStatusLevel.Warn);
+                        Loc.T("分区模式：新窗口未加入（工作区放不下）"), ZoneStatusLevel.Warn);
                     return;
                 }
 
@@ -2035,7 +2035,7 @@ public sealed class ZoneSession : IDisposable
         }
         catch (Exception ex)
         {
-            StatusRequested?.Invoke("更新工作区失败：" + ex.Message, ZoneStatusLevel.Error);
+            StatusRequested?.Invoke(Loc.T("更新工作区失败：") + ex.Message, ZoneStatusLevel.Error);
         }
     }
 
@@ -2051,7 +2051,7 @@ public sealed class ZoneSession : IDisposable
         _lastCrossMonitorCount = count;
         _lastCrossMonitorNotice = now;
         StatusRequested?.Invoke(
-            $"分区模式：{count} 个窗口在另一台显示器上，未加入当前工作区",
+            Loc.F($"分区模式：{count} 个窗口在另一台显示器上，未加入当前工作区"),
             ZoneStatusLevel.Warn);
     }
 

@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace FluentZones.Core;
 
@@ -144,7 +144,7 @@ public static class HotkeyNames
 
         if (string.IsNullOrWhiteSpace(text))
         {
-            error = "热键不能为空";
+            error = Loc.T("热键不能为空");
             return false;
         }
 
@@ -183,7 +183,7 @@ public static class HotkeyNames
 
             if (!TryGetVirtualKey(part, out virtualKey))
             {
-                error = $"无法识别的按键：{part}";
+                error = Loc.F($"无法识别的按键：{part}");
                 return false;
             }
 
@@ -192,14 +192,14 @@ public static class HotkeyNames
 
         if (keyCount != 1)
         {
-            error = "热键需要且只能有一个主键，例如 Ctrl+Alt+1";
+            error = Loc.T("热键需要且只能有一个主键，例如 Ctrl+Alt+1");
             return false;
         }
 
         combo = new HotkeyCombo(modifiers, virtualKey);
         if (!combo.IsValid)
         {
-            error = "热键至少要包含 Ctrl、Alt 或 Win 之一";
+            error = Loc.T("热键至少要包含 Ctrl、Alt 或 Win 之一");
             return false;
         }
 

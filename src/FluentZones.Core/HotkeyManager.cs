@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
@@ -53,17 +53,17 @@ public sealed class HotkeyManager : IDisposable
 
         if (!_ready.Wait(TimeSpan.FromSeconds(10)))
         {
-            throw new TimeoutException("热键线程启动超时");
+            throw new TimeoutException(Loc.T("热键线程启动超时"));
         }
 
         if (_startupError != null)
         {
-            throw new InvalidOperationException("热键服务启动失败", _startupError);
+            throw new InvalidOperationException(Loc.T("热键服务启动失败"), _startupError);
         }
 
         if (_hwnd == IntPtr.Zero)
         {
-            throw new InvalidOperationException("热键窗口创建失败");
+            throw new InvalidOperationException(Loc.T("热键窗口创建失败"));
         }
     }
 
@@ -74,7 +74,7 @@ public sealed class HotkeyManager : IDisposable
 
         if (_hwnd == IntPtr.Zero)
         {
-            error = "热键服务尚未启动";
+            error = Loc.T("热键服务尚未启动");
             return false;
         }
 
@@ -93,7 +93,7 @@ public sealed class HotkeyManager : IDisposable
                     if (pair.Value.Modifiers == combo.Modifiers &&
                         pair.Value.VirtualKey == combo.VirtualKey)
                     {
-                        failure = "和另一个动作的热键重复";
+                        failure = Loc.T("和另一个动作的热键重复");
                         return false;
                     }
                 }
@@ -103,7 +103,7 @@ public sealed class HotkeyManager : IDisposable
                 {
                     var code = Marshal.GetLastWin32Error();
                     failure = code == 1409
-                        ? "已被其它程序占用"
+                        ? Loc.T("已被其它程序占用")
                         : new Win32Exception(code).Message;
                     return false;
                 }
@@ -174,12 +174,12 @@ public sealed class HotkeyManager : IDisposable
 
         if (!NativeMethods.PostMessage(_hwnd, WmRunCommands, IntPtr.Zero, IntPtr.Zero))
         {
-            throw new InvalidOperationException("无法把请求转发到热键线程");
+            throw new InvalidOperationException(Loc.T("无法把请求转发到热键线程"));
         }
 
         if (!done.Wait(TimeSpan.FromSeconds(5)))
         {
-            throw new TimeoutException("热键线程无响应");
+            throw new TimeoutException(Loc.T("热键线程无响应"));
         }
 
         return result;
@@ -204,7 +204,7 @@ public sealed class HotkeyManager : IDisposable
                 var error = Marshal.GetLastWin32Error();
                 if (error != 1410) // ERROR_CLASS_ALREADY_EXISTS
                 {
-                    throw new Win32Exception(error, "注册热键窗口类失败");
+                    throw new Win32Exception(error, Loc.T("注册热键窗口类失败"));
                 }
             }
 
@@ -221,7 +221,7 @@ public sealed class HotkeyManager : IDisposable
 
             if (_hwnd == IntPtr.Zero)
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "创建热键窗口失败");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), Loc.T("创建热键窗口失败"));
             }
         }
         catch (Exception ex)

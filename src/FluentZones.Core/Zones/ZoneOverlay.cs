@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace FluentZones.Core;
 
@@ -54,7 +54,7 @@ public sealed class ZoneOverlay : IDisposable
 
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || _startupError != null || _hwnd == IntPtr.Zero)
         {
-            throw new InvalidOperationException("分区覆盖层启动失败", _startupError);
+            throw new InvalidOperationException(Loc.T("分区覆盖层启动失败"), _startupError);
         }
     }
 
@@ -103,7 +103,7 @@ public sealed class ZoneOverlay : IDisposable
 
             if (NativeMethods.RegisterClass(ref wc) == 0 && Marshal.GetLastWin32Error() != 1410)
             {
-                throw new InvalidOperationException("注册分区覆盖层窗口类失败");
+                throw new InvalidOperationException(Loc.T("注册分区覆盖层窗口类失败"));
             }
 
             _hwnd = NativeMethods.CreateWindowEx(
@@ -117,7 +117,7 @@ public sealed class ZoneOverlay : IDisposable
 
             if (_hwnd == IntPtr.Zero)
             {
-                throw new InvalidOperationException("创建分区覆盖层窗口失败");
+                throw new InvalidOperationException(Loc.T("创建分区覆盖层窗口失败"));
             }
 
             // 逐像素 alpha（UpdateLayeredWindow），只有画出来的部分可点击
@@ -360,7 +360,7 @@ public sealed class ZoneOverlay : IDisposable
         _dib = NativeMethods.CreateDIBSection(_memDc, ref bmi, 0, out _dibBits, IntPtr.Zero, 0);
         if (_dib == IntPtr.Zero || _dibBits == IntPtr.Zero)
         {
-            throw new InvalidOperationException("创建覆盖层画布失败");
+            throw new InvalidOperationException(Loc.T("创建覆盖层画布失败"));
         }
 
         NativeMethods.SelectObject(_memDc, _dib);

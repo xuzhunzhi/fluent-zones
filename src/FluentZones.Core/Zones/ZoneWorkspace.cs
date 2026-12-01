@@ -1,4 +1,4 @@
-namespace FluentZones.Core;
+﻿namespace FluentZones.Core;
 
 /// <summary>
 /// 一个显示器上的分区工作区：用一棵 ZoneNode 树描述切分关系，
@@ -219,7 +219,7 @@ public sealed class ZoneWorkspace
     {
         if (windows.Count == 0)
         {
-            throw new ArgumentException("至少需要一个窗口", nameof(windows));
+            throw new ArgumentException(Loc.T("至少需要一个窗口"), nameof(windows));
         }
 
         var root = kind switch
@@ -269,7 +269,7 @@ public sealed class ZoneWorkspace
     {
         if (windows.Count == 0)
         {
-            throw new ArgumentException("至少需要一个窗口", nameof(windows));
+            throw new ArgumentException(Loc.T("至少需要一个窗口"), nameof(windows));
         }
 
         if (windows.Count == 1)
@@ -521,7 +521,7 @@ public sealed class ZoneWorkspace
     {
         if (windows.Count != 4)
         {
-            throw new ArgumentException("需要正好 4 个窗口", nameof(windows));
+            throw new ArgumentException(Loc.T("需要正好 4 个窗口"), nameof(windows));
         }
 
         var left = ZoneNode.Split(
@@ -541,7 +541,7 @@ public sealed class ZoneWorkspace
     {
         if (windows.Count != 3)
         {
-            throw new ArgumentException("需要正好 3 个窗口", nameof(windows));
+            throw new ArgumentException(Loc.T("需要正好 3 个窗口"), nameof(windows));
         }
 
         var left = ZoneNode.Split(

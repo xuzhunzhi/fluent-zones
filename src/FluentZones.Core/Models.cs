@@ -1,4 +1,4 @@
-namespace FluentZones.Core;
+﻿namespace FluentZones.Core;
 
 public enum LayoutKind
 {
@@ -91,10 +91,10 @@ public sealed record LayoutResult(
 
     /// <summary>放不下，建议最小化这些窗口后重试。</summary>
     public static LayoutResult Choice(LayoutKind kind, IReadOnlyList<WindowInfo> victims) =>
-        new(false, "窗口最小尺寸放不下", 0, kind, true, victims);
+        new(false, Loc.T("窗口最小尺寸放不下"), 0, kind, true, victims);
 
     /// <summary>网格有可行解，但必须先得到用户同意把该窗口换到主窗（不能不问就换）。</summary>
     public static LayoutResult ConfirmMain(LayoutKind kind, WindowInfo window) =>
-        new(false, $"需要把「{window.Title}」换到主窗才能排下，是否允许？", 0, kind,
+        new(false, Loc.F($"需要把「{window.Title}」换到主窗才能排下，是否允许？"), 0, kind,
             SuggestedMain: window, NeedsConfirmMain: true);
 }

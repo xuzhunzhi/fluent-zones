@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Text;
 
 namespace FluentZones.Core;
@@ -56,7 +56,7 @@ public sealed class ZoneDragHook : IDisposable
 
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || _startupError != null || _hook == IntPtr.Zero)
         {
-            throw new InvalidOperationException("分区拖拽钩子启动失败", _startupError);
+            throw new InvalidOperationException(Loc.T("分区拖拽钩子启动失败"), _startupError);
         }
     }
 
@@ -92,7 +92,7 @@ public sealed class ZoneDragHook : IDisposable
 
             if (_hook == IntPtr.Zero)
             {
-                throw new InvalidOperationException("SetWindowsHookEx 失败");
+                throw new InvalidOperationException(Loc.T("SetWindowsHookEx 失败"));
             }
         }
         catch (Exception ex)

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using FluentZones.Core;
 using Microsoft.UI.Xaml;
@@ -27,6 +27,14 @@ public sealed partial class WindowWhitelistPage : Page
         _onChanged = onChanged;
         _setTopmost = setTopmost;
         InitializeComponent();
+        UiLocalizer.Apply(this);
+        RefreshItems();
+    }
+
+    /// <summary>语言切换后重排静态文字和表格内容。</summary>
+    public void Relocalize()
+    {
+        UiLocalizer.Apply(this);
         RefreshItems();
     }
 
@@ -75,7 +83,7 @@ public sealed partial class WindowWhitelistPage : Page
     {
         var excluded = _all.Count(i => i.IsExcluded);
         SummaryText.Text =
-            $"共 {_all.Count} 个窗口 · 当前排除 {excluded} 个 · 已保存 {_settings.WindowRules.Count} 条规则";
+            Loc.F($"共 {_all.Count} 个窗口 · 当前排除 {excluded} 个 · 已保存 {_settings.WindowRules.Count} 条规则");
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
@@ -188,13 +196,13 @@ public sealed class WindowWhitelistItem : INotifyPropertyChanged
 
     public WindowInfo Window { get; }
 
-    public string Title => string.IsNullOrWhiteSpace(Window.Title) ? "(无标题)" : Window.Title;
+    public string Title => string.IsNullOrWhiteSpace(Window.Title) ? Loc.T("(无标题)") : Window.Title;
 
     public string ProcessName => ZoneWhitelist.ProcessName(Window.ProcessId);
 
     public string ClassName => Window.ClassName;
 
-    public string ExcludeAutomationName => $"排除 {Title}";
+    public string ExcludeAutomationName => Loc.F($"排除 {Title}");
 
     public bool IsExcluded
     {

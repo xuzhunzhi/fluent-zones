@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Input;
@@ -48,6 +48,8 @@ public sealed partial class MainWindow : Window
     private bool _syncingWhitelistAction;
     private bool _syncingFixedAction;
     private bool _syncingMaterial;
+    private bool _syncingTheme;
+    private bool _syncingLanguage;
     private string? _entryWhitelistNotice;
     private TrayIcon? _tray;
 
@@ -79,6 +81,7 @@ public sealed partial class MainWindow : Window
         ZoneStyleStore.RepairFromLog();
 
         _settings = SettingsStore.Load();
+        Loc.Set(_settings.Language);
         WindowRuleStore.SetRules(_settings.WindowRules);
 
         // 工作区状态机在 Core：这里只注入「枚举窗口 / 量可用区域 / 取间隙 / 每行列数 / 回 UI 线程」
@@ -129,6 +132,8 @@ public sealed partial class MainWindow : Window
 
         SetVersionText();
         Nav.SelectedItem = Nav.MenuItems[0];
+        ApplyTheme();
+        UiLocalizer.Apply(RootGrid);
 
         RootGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnRootKeyDown), true);
 
@@ -154,21 +159,21 @@ public sealed partial class MainWindow : Window
                     HotkeyAction.Zones,
                     out var zoneError))
             {
-                UpdateStatus("分区模式热键 Ctrl+Alt+Z 注册失败：" + zoneError, StatusLevel.Warn);
+                UpdateStatus(Loc.T("分区模式热键 Ctrl+Alt+Z 注册失败：") + zoneError, StatusLevel.Warn);
             }
             else
             {
                 UpdateStatus(
                     ZoneToggle.IsOn && !_zones.IsActive
-                        ? "分区模式已开启：选一个布局（卡片或 Ctrl+Alt+1..5）进入工作区"
-                        : "就绪：Ctrl+Alt+Z 开关分区模式；选布局进入工作区",
+                        ? Loc.T("分区模式已开启：选一个布局（卡片或 Ctrl+Alt+1..5）进入工作区")
+                        : Loc.T("就绪：Ctrl+Alt+Z 开关分区模式；选布局进入工作区"),
                     StatusLevel.Info);
             }
         }
         catch (Exception ex)
         {
             _hotkeysAvailable = false;
-            UpdateStatus("热键服务启动失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("热键服务启动失败：") + ex.Message, StatusLevel.Error);
         }
 
         _initializing = false;
@@ -184,7 +189,7 @@ public sealed partial class MainWindow : Window
         {
             _tray?.Dispose();
             _tray = null;
-            UpdateStatus("托盘图标启动失败：" + ex.Message, StatusLevel.Warn);
+            UpdateStatus(Loc.T("托盘图标启动失败：") + ex.Message, StatusLevel.Warn);
         }
 
         AppWindow.Closing += OnAppWindowClosing;
@@ -297,15 +302,15 @@ public sealed partial class MainWindow : Window
 
             var noPrompt = new CheckBox
             {
-                Content = "不再提示",
+                Content = Loc.T("不再提示"),
                 IsChecked = false,
             };
 
             var content = new StackPanel { Spacing = 8 };
             content.Children.Add(new TextBlock
             {
-                Text = "关闭后程序会退出，分区模式和全局热键都会停止。\n\n" +
-                       "也可以最小化到托盘，继续在后台运行。",
+                Text = Loc.T("关闭后程序会退出，分区模式和全局热键都会停止。\n\n") +
+                       Loc.T("也可以最小化到托盘，继续在后台运行。"),
                 TextWrapping = TextWrapping.Wrap,
             });
             content.Children.Add(noPrompt);
@@ -313,11 +318,11 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "关闭 Fluent Zones",
+                Title = Loc.T("关闭 Fluent Zones"),
                 Content = content,
-                PrimaryButtonText = "最小化到托盘",
-                SecondaryButtonText = "直接退出",
-                CloseButtonText = "取消",
+                PrimaryButtonText = Loc.T("最小化到托盘"),
+                SecondaryButtonText = Loc.T("直接退出"),
+                CloseButtonText = Loc.T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
                 IsPrimaryButtonEnabled = _tray != null,
             };
@@ -361,18 +366,18 @@ public sealed partial class MainWindow : Window
     {
         if (_tray == null)
         {
-            UpdateStatus("托盘图标不可用，无法最小化到托盘", StatusLevel.Warn);
+            UpdateStatus(Loc.T("托盘图标不可用，无法最小化到托盘"), StatusLevel.Warn);
             return;
         }
 
         try
         {
             AppWindow.Hide();
-            UpdateStatus("已最小化到托盘，热键和分区模式继续工作；双击托盘图标恢复", StatusLevel.Info);
+            UpdateStatus(Loc.T("已最小化到托盘，热键和分区模式继续工作；双击托盘图标恢复"), StatusLevel.Info);
         }
         catch (Exception ex)
         {
-            UpdateStatus("最小化到托盘失败：" + ex.Message, StatusLevel.Warn);
+            UpdateStatus(Loc.T("最小化到托盘失败：") + ex.Message, StatusLevel.Warn);
         }
     }
 
@@ -476,10 +481,152 @@ public sealed partial class MainWindow : Window
         ApplyMaterial();
     }
 
+    // ---------------- 主题与语言 ----------------
+
+    private void ApplyTheme()
+    {
+        var theme = _settings.Theme switch
+        {
+            AppTheme.Light => ElementTheme.Light,
+            AppTheme.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+
+        RootGrid.RequestedTheme = theme;
+        if (_whitelistWindow?.Content is FrameworkElement content)
+        {
+            content.RequestedTheme = theme;
+        }
+    }
+
+    private void SyncThemeCombo()
+    {
+        if (ThemeCombo == null)
+        {
+            return;
+        }
+
+        _syncingTheme = true;
+        try
+        {
+            ThemeCombo.SelectedIndex = _settings.Theme switch
+            {
+                AppTheme.Light => 1,
+                AppTheme.Dark => 2,
+                _ => 0,
+            };
+        }
+        finally
+        {
+            _syncingTheme = false;
+        }
+    }
+
+    private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || _syncingTheme)
+        {
+            return;
+        }
+
+        _settings.Theme = ThemeCombo.SelectedIndex switch
+        {
+            1 => AppTheme.Light,
+            2 => AppTheme.Dark,
+            _ => AppTheme.System,
+        };
+        SettingsStore.Save(_settings);
+        ApplyTheme();
+    }
+
+    private void SyncLanguageCombo()
+    {
+        if (LanguageCombo == null)
+        {
+            return;
+        }
+
+        _syncingLanguage = true;
+        try
+        {
+            LanguageCombo.SelectedIndex = _settings.Language switch
+            {
+                AppLanguage.SimplifiedChinese => 1,
+                AppLanguage.English => 2,
+                _ => 0,
+            };
+        }
+        finally
+        {
+            _syncingLanguage = false;
+        }
+    }
+
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || _syncingLanguage)
+        {
+            return;
+        }
+
+        _settings.Language = LanguageCombo.SelectedIndex switch
+        {
+            1 => AppLanguage.SimplifiedChinese,
+            2 => AppLanguage.English,
+            _ => AppLanguage.System,
+        };
+        SettingsStore.Save(_settings);
+        ApplyLanguage();
+    }
+
+    /// <summary>
+    /// 语言切换即时生效：先换 <see cref="Loc"/>，再把界面里的文字按当前语言重新映射一遍。
+    /// 代码动态生成的卡片/热键/链接会重建，保证英文模式下的组合文字也一起换掉。
+    /// </summary>
+    private void ApplyLanguage()
+    {
+        CancelCapture(silent: true);
+        Loc.Set(_settings.Language);
+
+        UiLocalizer.Apply(RootGrid);
+
+        BuildLayoutCards();
+        BuildHotkeyRows();
+        RefreshHotkeyHints();
+        BuildAboutLinks();
+
+        var wasInitializing = _initializing;
+        _initializing = true;
+        try
+        {
+            ApplyOptionsToUi();
+        }
+        finally
+        {
+            _initializing = wasInitializing;
+        }
+
+        SetVersionText();
+        UpdateWindowWhitelistSummary();
+
+        if (_whitelistWindow?.Content is WindowWhitelistPage page)
+        {
+            page.Relocalize();
+            _whitelistWindow.Title = Loc.T("窗口白名单");
+        }
+
+        UpdateStatus(Loc.T("界面语言已切换"), StatusLevel.Success);
+    }
+
     // ---------------- 布局卡片 ----------------
 
     private void BuildLayoutCards()
     {
+        LayoutCardsHost.Children.Clear();
+        _cards.Clear();
+        _keycapTexts.Clear();
+        _highlightedCard = null;
+
         var kinds = new[]
         {
             LayoutKind.Cascade,
@@ -546,7 +693,7 @@ public sealed partial class MainWindow : Window
             Style = (Style)Application.Current.Resources["LayoutCardButtonStyle"],
         };
         ToolTipService.SetToolTip(button,
-            $"{LayoutNames.Display(kind)}　{GetComboText(action)}\nShift + 热键 = 作用于所有显示器");
+            Loc.F($"{LayoutNames.Display(kind)}　{GetComboText(action)}\nShift + 热键 = 作用于所有显示器"));
         button.Click += (_, _) => ApplyLayout(kind);
         return button;
     }
@@ -576,14 +723,14 @@ public sealed partial class MainWindow : Window
 
         AutomationProperties.SetName(
             gear,
-            configurable ? $"{LayoutNames.Display(kind)}设置" : $"{LayoutNames.Display(kind)}暂无可调参数");
+            configurable ? Loc.F($"{LayoutNames.Display(kind)}设置") : Loc.F($"{LayoutNames.Display(kind)}暂无可调参数"));
         ToolTipService.SetToolTip(
             gear,
             kind == LayoutKind.Grid
-                ? "设置：最多窗口数"
+                ? Loc.T("设置：最多窗口数")
                 : kind == LayoutKind.Columns
-                    ? "设置：每行列数"
-                    : "该布局暂无可调参数");
+                    ? Loc.T("设置：每行列数")
+                    : Loc.T("该布局暂无可调参数"));
 
         if (configurable)
         {
@@ -638,7 +785,7 @@ public sealed partial class MainWindow : Window
 
             var limitBox = new NumberBox
             {
-                Header = "最多窗口数",
+                Header = Loc.T("最多窗口数"),
                 Value = _settings.GridLimit,
                 Minimum = AppSettings.GridLimitMin,
                 Maximum = AppSettings.GridLimitMax,
@@ -653,8 +800,8 @@ public sealed partial class MainWindow : Window
             var content = new StackPanel { Spacing = 12, MinWidth = 340 };
             content.Children.Add(new TextBlock
             {
-                Text = $"窗口比格子多时，多出来的会被最小化（按 Z 序，最久没用的先下去），" +
-                       $"Ctrl+Alt+0 可一起还原。范围 {AppSettings.GridLimitMin}–{AppSettings.GridLimitMax}。",
+                Text = Loc.F($"窗口比格子多时，多出来的会被最小化（按 Z 序，最久没用的先下去），") +
+                       Loc.F($"Ctrl+Alt+0 可一起还原。范围 {AppSettings.GridLimitMin}–{AppSettings.GridLimitMax}。"),
                 TextWrapping = TextWrapping.Wrap,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
@@ -664,11 +811,11 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "网格平铺设置",
+                Title = Loc.T("网格平铺设置"),
                 Content = content,
-                PrimaryButtonText = "保存",
-                SecondaryButtonText = "恢复默认",
-                CloseButtonText = "取消",
+                PrimaryButtonText = Loc.T("保存"),
+                SecondaryButtonText = Loc.T("恢复默认"),
+                CloseButtonText = Loc.T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -690,12 +837,12 @@ public sealed partial class MainWindow : Window
             SettingsStore.Save(_settings);
 
             UpdateStatus(
-                $"网格：最多 {_settings.GridLimit} 格（超出的窗口按 Z 序最小化）",
+                Loc.F($"网格：最多 {_settings.GridLimit} 格（超出的窗口按 Z 序最小化）"),
                 StatusLevel.Info);
         }
         catch (Exception ex)
         {
-            UpdateStatus("打开设置失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("打开设置失败：") + ex.Message, StatusLevel.Error);
         }
         finally
         {
@@ -720,20 +867,20 @@ public sealed partial class MainWindow : Window
 
             var combo = new ComboBox
             {
-                Header = "每行列数",
+                Header = Loc.T("每行列数"),
                 MinWidth = 180,
                 HorizontalAlignment = HorizontalAlignment.Left,
             };
-            combo.Items.Add("3 列");
-            combo.Items.Add("4 列");
+            combo.Items.Add(Loc.T("3 列"));
+            combo.Items.Add(Loc.T("4 列"));
             combo.SelectedIndex = _settings.ColumnsLimit == AppSettings.ColumnsLimitMin ? 0 : 1;
             AttachInstantPopup(combo);
 
             var content = new StackPanel { Spacing = 12, MinWidth = 340 };
             content.Children.Add(new TextBlock
             {
-                Text = $"窗口按每行 3 或 4 个排列，放不下的自动换到下一行。" +
-                       $"范围 {AppSettings.ColumnsLimitMin}–{AppSettings.ColumnsLimitMax} 列。",
+                Text = Loc.F($"窗口按每行 3 或 4 个排列，放不下的自动换到下一行。") +
+                       Loc.F($"范围 {AppSettings.ColumnsLimitMin}–{AppSettings.ColumnsLimitMax} 列。"),
                 TextWrapping = TextWrapping.Wrap,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
@@ -743,11 +890,11 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "左右并排设置",
+                Title = Loc.T("左右并排设置"),
                 Content = content,
-                PrimaryButtonText = "保存",
-                SecondaryButtonText = "恢复默认",
-                CloseButtonText = "取消",
+                PrimaryButtonText = Loc.T("保存"),
+                SecondaryButtonText = Loc.T("恢复默认"),
+                CloseButtonText = Loc.T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -768,11 +915,11 @@ public sealed partial class MainWindow : Window
                 : AppSettings.ColumnsLimitMax;
             _settings.ColumnsLimit = value;
             SettingsStore.Save(_settings);
-            UpdateStatus($"左右并排：每行最多 {value} 列", StatusLevel.Info);
+            UpdateStatus(Loc.F($"左右并排：每行最多 {value} 列"), StatusLevel.Info);
         }
         catch (Exception ex)
         {
-            UpdateStatus("打开设置失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("打开设置失败：") + ex.Message, StatusLevel.Error);
         }
         finally
         {
@@ -794,13 +941,13 @@ public sealed partial class MainWindow : Window
 
         stack.Children.Add(new TextBlock
         {
-            Text = "还原布局",
+            Text = Loc.T("还原布局"),
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
         });
 
         stack.Children.Add(new TextBlock
         {
-            Text = "把窗口放回上一次排列之前的位置",
+            Text = Loc.T("把窗口放回上一次排列之前的位置"),
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             TextWrapping = TextWrapping.Wrap,
@@ -818,7 +965,7 @@ public sealed partial class MainWindow : Window
             Content = stack,
             Style = (Style)Application.Current.Resources["LayoutCardButtonStyle"],
         };
-        ToolTipService.SetToolTip(button, "还原上一次布局　" + GetComboText(action));
+        ToolTipService.SetToolTip(button, Loc.T("还原上一次布局　") + GetComboText(action));
         button.Click += (_, _) => RestoreLayout();
         return button;
     }
@@ -973,8 +1120,8 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(
             ElevatedToggle,
             HostInfo.IsPackaged
-                ? "MSIX 打包版不能请求管理员权限"
-                : "启动时请求管理员权限（UAC）");
+                ? Loc.T("MSIX 打包版不能请求管理员权限")
+                : Loc.T("启动时请求管理员权限（UAC）"));
 
         UpdateToggleText(StartupStateText, StartupToggle);
         UpdateToggleText(ElevatedStateText, ElevatedToggle);
@@ -1009,6 +1156,9 @@ public sealed partial class MainWindow : Window
         RebuildWhitelistRows();
         UpdateWindowWhitelistSummary();
         SyncMaterialCombo();
+        SyncThemeCombo();
+        SyncLanguageCombo();
+        ApplyTheme();
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -1030,9 +1180,15 @@ public sealed partial class MainWindow : Window
     private void SetVersionText()
     {
         var version = typeof(MainWindow).Assembly.GetName().Version;
-        VersionText.Text = version is null
-            ? "版本 0.1.0"
-            : $"版本 {version.Major}.{version.Minor}.{version.Build}";
+        var text = version is null
+            ? Loc.T("版本 0.1.0")
+            : Loc.F($"版本 {version.Major}.{version.Minor}.{version.Build}");
+
+        VersionText.Text = text;
+        if (SettingsVersionText != null)
+        {
+            SettingsVersionText.Text = text;
+        }
     }
 
     private void GapSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -1063,7 +1219,7 @@ public sealed partial class MainWindow : Window
             : LayoutScope.CursorMonitor;
         SettingsStore.Save(_settings);
         UpdateStatus(
-            "作用范围：" + (_settings.Scope == LayoutScope.AllMonitors ? "所有显示器" : "鼠标所在显示器"),
+            Loc.T("作用范围：") + (_settings.Scope == LayoutScope.AllMonitors ? Loc.T("所有显示器") : Loc.T("鼠标所在显示器")),
             StatusLevel.Info);
     }
 
@@ -1151,14 +1307,14 @@ public sealed partial class MainWindow : Window
             StartupRegistration.SetEnabled(StartupToggle.IsOn);
             _settings.StartWithWindows = StartupToggle.IsOn;
             SettingsStore.Save(_settings);
-            UpdateStatus(StartupToggle.IsOn ? "已设置为开机启动" : "已取消开机启动", StatusLevel.Info);
+            UpdateStatus(StartupToggle.IsOn ? Loc.T("已设置为开机启动") : Loc.T("已取消开机启动"), StatusLevel.Info);
         }
         catch (Exception ex)
         {
             _syncingToggle = true;
             StartupToggle.IsOn = !StartupToggle.IsOn;
             _syncingToggle = false;
-            UpdateStatus("设置开机启动失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("设置开机启动失败：") + ex.Message, StatusLevel.Error);
         }
     }
 
@@ -1175,8 +1331,8 @@ public sealed partial class MainWindow : Window
         SettingsStore.Save(_settings);
         UpdateStatus(
             ElevatedToggle.IsOn
-                ? "管理员模式启动：下次启动会请求管理员权限（UAC）"
-                : "已关闭管理员模式启动",
+                ? Loc.T("管理员模式启动：下次启动会请求管理员权限（UAC）")
+                : Loc.T("已关闭管理员模式启动"),
             StatusLevel.Info);
     }
 
@@ -1223,8 +1379,9 @@ public sealed partial class MainWindow : Window
     /// <summary>开关右侧的状态文字（Windows 设置里是「关/开 + 开关」的顺序）。</summary>
     private void BuildAboutLinks()
     {
-        AddAboutLink("\uE8A7", "GitHub 仓库", "https://github.com/xuzhunzhi/fluent-zones");
-        AddAboutLink("\uE736", "README（功能与已知限制）", "https://github.com/xuzhunzhi/fluent-zones/blob/main/README.md");
+        AboutLinksHost.Children.Clear();
+        AddAboutLink("\uE8A7", Loc.T("GitHub 仓库"), "https://github.com/xuzhunzhi/fluent-zones");
+        AddAboutLink("\uE736", Loc.T("README（功能与已知限制）"), "https://github.com/xuzhunzhi/fluent-zones/blob/main/README.md");
         AddAboutLink("\uE73E", "MIT License", "https://github.com/xuzhunzhi/fluent-zones/blob/main/LICENSE");
     }
 
@@ -1285,7 +1442,108 @@ public sealed partial class MainWindow : Window
     }
 
     private static void UpdateToggleText(TextBlock label, ToggleSwitch toggle)
-    {        label.Text = toggle.IsOn ? "开" : "关";
+    {        label.Text = toggle.IsOn ? Loc.T("开") : Loc.T("关");
+    }
+
+    // ---------------- 设置页动作 ----------------
+
+    private void OpenSettingsFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(SettingsStore.FolderPath);
+            Process.Start(new ProcessStartInfo(SettingsStore.FolderPath)
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus(Loc.T("打开设置文件夹失败：") + ex.Message, StatusLevel.Error);
+        }
+    }
+
+    private async void ResetSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_prompting)
+        {
+            return;
+        }
+
+        _prompting = true;
+        try
+        {
+            CancelCapture(silent: true);
+            BringWindowToFront();
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = Loc.T("重置所有设置"),
+                Content =
+                    Loc.T("将清除所有偏好、窗口白名单、窗口规则和热键，然后重新启动 Fluent Zones。\n\n") +
+                    Loc.T("已经排列好的窗口不会移动。"),
+                PrimaryButtonText = Loc.T("重置并重启"),
+                CloseButtonText = Loc.T("取消"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            try
+            {
+                StartupRegistration.SetEnabled(false);
+            }
+            catch
+            {
+                // 注册表项删不掉也继续重置设置
+            }
+
+            SettingsStore.Delete();
+            RestartApplication();
+        }
+        finally
+        {
+            _prompting = false;
+        }
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await Windows.System.Launcher.LaunchUriAsync(
+                new Uri("https://github.com/xuzhunzhi/fluent-zones/releases/latest"));
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus(Loc.T("打开版本页面失败：") + ex.Message, StatusLevel.Error);
+        }
+    }
+
+    /// <summary>重启自己：先释放单实例锁，否则新进程会被判成第二个实例直接退出。</summary>
+    private void RestartApplication()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe))
+            {
+                UpdateStatus(Loc.T("找不到程序路径，无法重启"), StatusLevel.Error);
+                return;
+            }
+
+            SingleInstance.Release();
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+            ExitApplication();
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus(Loc.T("重启失败：") + ex.Message, StatusLevel.Error);
+        }
     }
 
     /// <summary>展开「启动」卡片时，内容淡入并从上方滑入；卡片之间的位移由 RepositionThemeTransition 补。</summary>
@@ -1364,7 +1622,7 @@ public sealed partial class MainWindow : Window
             label.Children.Add(new TextBlock { Text = action.DisplayName });
             var hint = new TextBlock
             {
-                Text = "未注册",
+                Text = Loc.T("未注册"),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             };
@@ -1389,7 +1647,7 @@ public sealed partial class MainWindow : Window
 
             var editButton = new Button
             {
-                Content = "修改",
+                Content = Loc.T("修改"),
                 VerticalAlignment = VerticalAlignment.Center,
             };
             Grid.SetColumn(editButton, 3);
@@ -1412,17 +1670,37 @@ public sealed partial class MainWindow : Window
         {
             if (!row.Setting.Enabled)
             {
-                SetHint(row, "已禁用", false);
+                SetHint(row, Loc.T("已禁用"), false);
                 continue;
             }
 
             if (TryRegisterSetting(row.Setting, out var error))
             {
-                SetHint(row, "生效中", false);
+                SetHint(row, Loc.T("生效中"), false);
             }
             else
             {
-                SetHint(row, "注册失败：" + (error ?? "未知原因"), true);
+                SetHint(row, Loc.T("注册失败：") + (error ?? Loc.T("未知原因")), true);
+            }
+        }
+    }
+
+    /// <summary>语言切换后重建热键行时，按现有注册状态恢复提示文字（不重复注册热键）。</summary>
+    private void RefreshHotkeyHints()
+    {
+        foreach (var row in _rows.Values)
+        {
+            if (!row.Setting.Enabled)
+            {
+                SetHint(row, Loc.T("已禁用"), false);
+            }
+            else if (_layoutHotkeyIds.ContainsKey(row.Setting.Action))
+            {
+                SetHint(row, Loc.T("生效中"), false);
+            }
+            else
+            {
+                SetHint(row, _hotkeysAvailable ? Loc.T("未注册") : Loc.T("热键服务不可用"), !_hotkeysAvailable);
             }
         }
     }
@@ -1433,20 +1711,20 @@ public sealed partial class MainWindow : Window
 
         if (!HotkeyAction.TryParse(setting.Action, out var action))
         {
-            error = "动作无效";
+            error = Loc.T("动作无效");
             return false;
         }
 
         if (!HotkeyParser.TryParse(setting.Combo, out var combo, out var parseError))
         {
-            error = parseError ?? "热键格式不正确";
+            error = parseError ?? Loc.T("热键格式不正确");
             return false;
         }
 
         var id = _nextHotkeyId++;
         if (!_hotkeys.TryRegister(id, combo, action, out error))
         {
-            error ??= "注册失败";
+            error ??= Loc.T("注册失败");
             return false;
         }
 
@@ -1497,7 +1775,7 @@ public sealed partial class MainWindow : Window
             _syncingToggle = true;
             row.Toggle.IsOn = false;
             _syncingToggle = false;
-            SetHint(row, "热键服务不可用", true);
+            SetHint(row, Loc.T("热键服务不可用"), true);
             return;
         }
 
@@ -1509,20 +1787,20 @@ public sealed partial class MainWindow : Window
                 _syncingToggle = true;
                 row.Toggle.IsOn = false;
                 _syncingToggle = false;
-                SetHint(row, "注册失败：" + error, true);
-                UpdateStatus($"「{row.Description}」启用失败：{error}", StatusLevel.Error);
+                SetHint(row, Loc.T("注册失败：") + error, true);
+                UpdateStatus(Loc.F($"「{row.Description}」启用失败：{error}"), StatusLevel.Error);
                 SettingsStore.Save(_settings);
                 return;
             }
 
-            SetHint(row, "生效中", false);
-            UpdateStatus($"「{row.Description}」已启用：{row.Setting.Combo}", StatusLevel.Success);
+            SetHint(row, Loc.T("生效中"), false);
+            UpdateStatus(Loc.F($"「{row.Description}」已启用：{row.Setting.Combo}"), StatusLevel.Success);
         }
         else
         {
             UnregisterSetting(row.Setting.Action);
-            SetHint(row, "已禁用", false);
-            UpdateStatus($"「{row.Description}」热键已禁用", StatusLevel.Info);
+            SetHint(row, Loc.T("已禁用"), false);
+            UpdateStatus(Loc.F($"「{row.Description}」热键已禁用"), StatusLevel.Info);
         }
 
         SettingsStore.Save(_settings);
@@ -1541,9 +1819,9 @@ public sealed partial class MainWindow : Window
         }
 
         _editingAction = action;
-        row.EditButton.Content = "按键…";
+        row.EditButton.Content = Loc.T("按键…");
         row.EditButton.Focus(FocusState.Programmatic);
-        UpdateStatus($"正在设置「{row.Description}」：请按下新的组合键，Esc 取消", StatusLevel.Info);
+        UpdateStatus(Loc.F($"正在设置「{row.Description}」：请按下新的组合键，Esc 取消"), StatusLevel.Info);
     }
 
     private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
@@ -1576,7 +1854,7 @@ public sealed partial class MainWindow : Window
 
         if (!combo.IsValid)
         {
-            UpdateStatus("热键必须包含 Ctrl、Alt 或 Win 之一", StatusLevel.Warn);
+            UpdateStatus(Loc.T("热键必须包含 Ctrl、Alt 或 Win 之一"), StatusLevel.Warn);
             return;
         }
 
@@ -1595,7 +1873,7 @@ public sealed partial class MainWindow : Window
         }
 
         _editingAction = null;
-        row.EditButton.Content = "修改";
+        row.EditButton.Content = Loc.T("修改");
 
         var oldCombo = row.Setting.Combo;
         var enabled = row.Setting.Enabled;
@@ -1607,8 +1885,8 @@ public sealed partial class MainWindow : Window
             row.ComboText.Text = row.Setting.Combo;
             UpdateKeycap(action);
             SettingsStore.Save(_settings);
-            SetHint(row, "已禁用", false);
-            UpdateStatus($"热键改为 {row.Setting.Combo}（该动作当前为禁用状态）", StatusLevel.Info);
+            SetHint(row, Loc.T("已禁用"), false);
+            UpdateStatus(Loc.F($"热键改为 {row.Setting.Combo}（该动作当前为禁用状态）"), StatusLevel.Info);
             return;
         }
 
@@ -1616,16 +1894,16 @@ public sealed partial class MainWindow : Window
         {
             row.Setting.Combo = oldCombo;
             TryRegisterSetting(row.Setting, out _);
-            SetHint(row, "注册失败：" + error, true);
-            UpdateStatus($"热键无效：{error}", StatusLevel.Error);
+            SetHint(row, Loc.T("注册失败：") + error, true);
+            UpdateStatus(Loc.F($"热键无效：{error}"), StatusLevel.Error);
             return;
         }
 
         row.ComboText.Text = row.Setting.Combo;
         UpdateKeycap(action);
-        SetHint(row, "生效中", false);
+        SetHint(row, Loc.T("生效中"), false);
         SettingsStore.Save(_settings);
-        UpdateStatus($"「{row.Description}」热键已改为 {row.Setting.Combo}", StatusLevel.Success);
+        UpdateStatus(Loc.F($"「{row.Description}」热键已改为 {row.Setting.Combo}"), StatusLevel.Success);
     }
 
     private void CancelCapture(bool silent = false)
@@ -1637,13 +1915,13 @@ public sealed partial class MainWindow : Window
 
         if (_rows.TryGetValue(_editingAction, out var row))
         {
-            row.EditButton.Content = "修改";
+            row.EditButton.Content = Loc.T("修改");
         }
 
         _editingAction = null;
         if (!silent)
         {
-            UpdateStatus("已取消热键修改", StatusLevel.Info);
+            UpdateStatus(Loc.T("已取消热键修改"), StatusLevel.Info);
         }
     }
 
@@ -1720,7 +1998,7 @@ public sealed partial class MainWindow : Window
                         result = _layouts.Apply(LayoutKind.Cascade, options);
                         break;
                     default:
-                        UpdateStatus("已取消排列", StatusLevel.Info);
+                        UpdateStatus(Loc.T("已取消排列"), StatusLevel.Info);
                         return;
                 }
             }
@@ -1732,7 +2010,7 @@ public sealed partial class MainWindow : Window
 
                 if (ZoneToggle.IsOn && kind == LayoutKind.Cascade)
                 {
-                    UpdateStatus(result.Message + "（层叠没有可拖的分隔线，按一次性排列）", StatusLevel.Success);
+                    UpdateStatus(result.Message + Loc.T("（层叠没有可拖的分隔线，按一次性排列）"), StatusLevel.Success);
                 }
 
                 // 有些应用会在收到尺寸变化后自己微调窗口，过一会儿再扶正一次
@@ -1741,7 +2019,7 @@ public sealed partial class MainWindow : Window
                 if (fixedCount > 0)
                 {
                     UpdateStatus(
-                        result.Message + $"（已扶正 {fixedCount} 个自行偏移的窗口）",
+                        result.Message + Loc.F($"（已扶正 {fixedCount} 个自行偏移的窗口）"),
                         StatusLevel.Success);
                 }
             }
@@ -1755,7 +2033,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateStatus("排列失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("排列失败：") + ex.Message, StatusLevel.Error);
         }
     }
 
@@ -1775,13 +2053,13 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "这个布局放不下",
+                Title = Loc.T("这个布局放不下"),
                 Content =
-                    $"有窗口声明的最小尺寸太大，装不进「{LayoutNames.Display(kind)}」。\n\n" +
-                    $"可以把最久未使用（Z 序最底层）的 {victims} 个窗口最小化，再排列剩下的窗口。",
-                PrimaryButtonText = $"最小化 {victims} 个并排列",
-                SecondaryButtonText = "改用层叠",
-                CloseButtonText = "取消",
+                    Loc.F($"有窗口声明的最小尺寸太大，装不进「{LayoutNames.Display(kind)}」。\n\n") +
+                    Loc.F($"可以把最久未使用（Z 序最底层）的 {victims} 个窗口最小化，再排列剩下的窗口。"),
+                PrimaryButtonText = Loc.F($"最小化 {victims} 个并排列"),
+                SecondaryButtonText = Loc.T("改用层叠"),
+                CloseButtonText = Loc.T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -1807,7 +2085,7 @@ public sealed partial class MainWindow : Window
     {
         if (_prompting)
         {
-            UpdateStatus("正在处理另一个对话框，请稍后再试", StatusLevel.Warn);
+            UpdateStatus(Loc.T("正在处理另一个对话框，请稍后再试"), StatusLevel.Warn);
             return false;
         }
 
@@ -1821,12 +2099,12 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "网格排不下，需要换主窗",
+                Title = Loc.T("网格排不下，需要换主窗"),
                 Content =
-                    $"需要把「{window.Title}」换到主窗才能排下，是否允许？\n\n" +
-                    "不允许的话会保持自然主窗，按“放不下”处理。",
-                PrimaryButtonText = "允许换主窗",
-                CloseButtonText = "不允许",
+                    Loc.F($"需要把「{window.Title}」换到主窗才能排下，是否允许？\n\n") +
+                    Loc.T("不允许的话会保持自然主窗，按“放不下”处理。"),
+                PrimaryButtonText = Loc.T("允许换主窗"),
+                CloseButtonText = Loc.T("不允许"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -1851,7 +2129,7 @@ public sealed partial class MainWindow : Window
 
         if (_prompting)
         {
-            UpdateStatus("正在处理另一个对话框，请稍后再试", StatusLevel.Warn);
+            UpdateStatus(Loc.T("正在处理另一个对话框，请稍后再试"), StatusLevel.Warn);
             return false;
         }
 
@@ -1863,14 +2141,14 @@ public sealed partial class MainWindow : Window
             BringWindowToFront();
 
             var message = needsAdjust
-                ? $"「{source.Title}」和「{target.Title}」交换后需要调整分界线才能放下。\n\n" +
-                  "主窗不会移动，只调整与目标槽位相关的分界线；是否继续？"
-                : $"「{source.Title}」和「{target.Title}」交换后即使只调整相关分界线也放不下。\n\n" +
-                  "主窗保持原位，已取消这次交换。";
+                ? Loc.F($"「{source.Title}」和「{target.Title}」交换后需要调整分界线才能放下。\n\n") +
+                  Loc.T("主窗不会移动，只调整与目标槽位相关的分界线；是否继续？")
+                : Loc.F($"「{source.Title}」和「{target.Title}」交换后即使只调整相关分界线也放不下。\n\n") +
+                  Loc.T("主窗保持原位，已取消这次交换。");
 
             var noPrompt = new CheckBox
             {
-                Content = "不再提示",
+                Content = Loc.T("不再提示"),
                 IsChecked = false,
                 Visibility = needsAdjust ? Visibility.Visible : Visibility.Collapsed,
             };
@@ -1882,10 +2160,10 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "交换窗口",
+                Title = Loc.T("交换窗口"),
                 Content = content,
-                PrimaryButtonText = "调整并交换",
-                CloseButtonText = "取消",
+                PrimaryButtonText = Loc.T("调整并交换"),
+                CloseButtonText = Loc.T("取消"),
                 DefaultButton = needsAdjust
                     ? ContentDialogButton.Primary
                     : ContentDialogButton.Close,
@@ -1934,7 +2212,7 @@ public sealed partial class MainWindow : Window
 
         if (_prompting)
         {
-            UpdateStatus("正在处理另一个对话框，请稍后再试", StatusLevel.Warn);
+            UpdateStatus(Loc.T("正在处理另一个对话框，请稍后再试"), StatusLevel.Warn);
             return false;
         }
 
@@ -1948,20 +2226,20 @@ public sealed partial class MainWindow : Window
             var names = string.Join("、", windows.Take(5).Select(w => w.Title));
             if (windows.Count > 5)
             {
-                names += $" 等 {windows.Count} 个";
+                names += Loc.F($" 等 {windows.Count} 个");
             }
 
             var noPrompt = new CheckBox
             {
-                Content = "不再提示",
+                Content = Loc.T("不再提示"),
                 IsChecked = false,
             };
 
             var content = new StackPanel { Spacing = 8 };
             content.Children.Add(new TextBlock
             {
-                Text = $"当前显示器上有白名单窗口：{names}。\n\n" +
-                       "它们不会进入分区，也不参与重排。请选择处理方式：",
+                Text = Loc.F($"当前显示器上有白名单窗口：{names}。\n\n") +
+                       Loc.T("它们不会进入分区，也不参与重排。请选择处理方式："),
                 TextWrapping = TextWrapping.Wrap,
             });
             content.Children.Add(noPrompt);
@@ -1969,11 +2247,11 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "白名单窗口",
+                Title = Loc.T("白名单窗口"),
                 Content = content,
-                PrimaryButtonText = "最小化它们",
-                SecondaryButtonText = "置顶，自己处理",
-                CloseButtonText = "取消",
+                PrimaryButtonText = Loc.T("最小化它们"),
+                SecondaryButtonText = Loc.T("置顶，自己处理"),
+                CloseButtonText = Loc.T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -2021,7 +2299,7 @@ public sealed partial class MainWindow : Window
         if (_settings.UnresizableWindowAction == UnresizableWindowAction.AddToWhitelist)
         {
             AddWhitelistRule(window);
-            _entryWhitelistNotice = $"；已加入白名单：{window.Title}";
+            _entryWhitelistNotice = Loc.F($"；已加入白名单：{window.Title}");
             return ZoneWhitelistDecision.AddToWhitelist;
         }
 
@@ -2043,7 +2321,7 @@ public sealed partial class MainWindow : Window
 
             var noPrompt = new CheckBox
             {
-                Content = "不再提示",
+                Content = Loc.T("不再提示"),
                 IsChecked = false,
             };
 
@@ -2051,10 +2329,10 @@ public sealed partial class MainWindow : Window
             content.Children.Add(new TextBlock
             {
                 Text = window.IsLayered
-                    ? $"「{window.Title}」是分层窗口（WS_EX_LAYERED），改大小后内容会透明、点击会失效，无法放进工作区。\n\n" +
-                      "要把它加入工作区白名单（以后不参与分区）吗？"
-                    : $"「{window.Title}」不能缩放（最小/最大尺寸相同），无法放进工作区。\n\n" +
-                      "要把它加入工作区白名单（以后不参与分区）吗？",
+                    ? Loc.F($"「{window.Title}」是分层窗口（WS_EX_LAYERED），改大小后内容会透明、点击会失效，无法放进工作区。\n\n") +
+                      Loc.T("要把它加入工作区白名单（以后不参与分区）吗？")
+                    : Loc.F($"「{window.Title}」不能缩放（最小/最大尺寸相同），无法放进工作区。\n\n") +
+                      Loc.T("要把它加入工作区白名单（以后不参与分区）吗？"),
                 TextWrapping = TextWrapping.Wrap,
             });
             content.Children.Add(noPrompt);
@@ -2062,10 +2340,10 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = window.IsLayered ? "分层窗口" : "固定大小窗口",
+                Title = window.IsLayered ? Loc.T("分层窗口") : Loc.T("固定大小窗口"),
                 Content = content,
-                PrimaryButtonText = "加入白名单",
-                SecondaryButtonText = "这次先跳过",
+                PrimaryButtonText = Loc.T("加入白名单"),
+                SecondaryButtonText = Loc.T("这次先跳过"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -2086,7 +2364,7 @@ public sealed partial class MainWindow : Window
             if (decision == ZoneWhitelistDecision.AddToWhitelist)
             {
                 AddWhitelistRule(window);
-                _entryWhitelistNotice = $"；已加入白名单：{window.Title}";
+                _entryWhitelistNotice = Loc.F($"；已加入白名单：{window.Title}");
             }
 
             return decision;
@@ -2104,7 +2382,7 @@ public sealed partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(rule))
         {
-            UpdateStatus("无法生成白名单规则", StatusLevel.Warn);
+            UpdateStatus(Loc.T("无法生成白名单规则"), StatusLevel.Warn);
             return;
         }
 
@@ -2116,16 +2394,16 @@ public sealed partial class MainWindow : Window
             RebuildWhitelistRows();
         }
 
-        UpdateStatus($"已加入白名单：{display}", StatusLevel.Success);
+        UpdateStatus(Loc.F($"已加入白名单：{display}"), StatusLevel.Success);
     }
 
     private void OnSwapCompleted(
         WindowInfo source, WindowInfo target, ZoneSwapOutcome outcome)
     {
         var suffix = outcome == ZoneSwapOutcome.NeedsDividerAdjustment
-            ? "，已调整分界线"
+            ? Loc.T("，已调整分界线")
             : string.Empty;
-        UpdateStatus($"已交换「{source.Title}」和「{target.Title}」{suffix}", StatusLevel.Success);
+        UpdateStatus(Loc.F($"已交换「{source.Title}」和「{target.Title}」{suffix}"), StatusLevel.Success);
     }
 
     private void BringWindowToFront()
@@ -2163,12 +2441,12 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "有窗口动不了",
+                Title = Loc.T("有窗口动不了"),
                 Content =
-                    $"{names} 以管理员权限运行，本工具权限不足，系统（UIPI）不允许移动它们的窗口。\n\n" +
-                    "要以管理员身份重启本工具吗？重启后会自动重试这次排列。",
-                PrimaryButtonText = "以管理员身份重启",
-                CloseButtonText = "先不用",
+                    Loc.F($"{names} 以管理员权限运行，本工具权限不足，系统（UIPI）不允许移动它们的窗口。\n\n") +
+                    Loc.T("要以管理员身份重启本工具吗？重启后会自动重试这次排列。"),
+                PrimaryButtonText = Loc.T("以管理员身份重启"),
+                CloseButtonText = Loc.T("先不用"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -2190,7 +2468,7 @@ public sealed partial class MainWindow : Window
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe))
             {
-                UpdateStatus("找不到程序路径，无法以管理员身份重启", StatusLevel.Error);
+                UpdateStatus(Loc.T("找不到程序路径，无法以管理员身份重启"), StatusLevel.Error);
                 return;
             }
 
@@ -2204,7 +2482,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateStatus("以管理员身份重启失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("以管理员身份重启失败：") + ex.Message, StatusLevel.Error);
         }
     }
 
@@ -2227,7 +2505,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateStatus("还原失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("还原失败：") + ex.Message, StatusLevel.Error);
         }
     }
 
@@ -2250,7 +2528,7 @@ public sealed partial class MainWindow : Window
         {
             if (!_zones.IsActive)
             {
-                UpdateStatus("分区模式已开启：选一个布局（卡片或 Ctrl+Alt+1..5）进入工作区", StatusLevel.Info);
+                UpdateStatus(Loc.T("分区模式已开启：选一个布局（卡片或 Ctrl+Alt+1..5）进入工作区"), StatusLevel.Info);
             }
 
             return;
@@ -2259,11 +2537,11 @@ public sealed partial class MainWindow : Window
         if (_zones.IsActive)
         {
             _zones.Exit();
-            UpdateStatus("分区模式已关闭，窗口保持当前布局；Ctrl+Alt+0 可还原", StatusLevel.Info);
+            UpdateStatus(Loc.T("分区模式已关闭，窗口保持当前布局；Ctrl+Alt+0 可还原"), StatusLevel.Info);
         }
         else
         {
-            UpdateStatus("分区模式已关闭", StatusLevel.Info);
+            UpdateStatus(Loc.T("分区模式已关闭"), StatusLevel.Info);
         }
     }
 
@@ -2358,7 +2636,7 @@ public sealed partial class MainWindow : Window
         {
             WhitelistRowsHost.Children.Add(new TextBlock
             {
-                Text = "还没有白名单规则",
+                Text = Loc.T("还没有白名单规则"),
                 Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             });
@@ -2379,7 +2657,7 @@ public sealed partial class MainWindow : Window
             };
             var remove = new Button
             {
-                Content = "删除",
+                Content = Loc.T("删除"),
                 VerticalAlignment = VerticalAlignment.Center,
             };
             remove.Click += (_, _) =>
@@ -2399,8 +2677,8 @@ public sealed partial class MainWindow : Window
     private void UpdateWindowWhitelistSummary()
     {
         WindowWhitelistSummary.Text = _settings.WindowRules.Count == 0
-            ? "还没有窗口白名单规则"
-            : $"已保存 {_settings.WindowRules.Count} 条窗口白名单规则";
+            ? Loc.T("还没有窗口白名单规则")
+            : Loc.F($"已保存 {_settings.WindowRules.Count} 条窗口白名单规则");
     }
 
     private void OpenWindowWhitelistButton_Click(object sender, RoutedEventArgs e)
@@ -2411,7 +2689,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var window = new Window { Title = "窗口白名单" };
+        var window = new Window { Title = Loc.T("窗口白名单") };
         var page = new WindowWhitelistPage(
             _settings,
             () =>
@@ -2423,6 +2701,16 @@ public sealed partial class MainWindow : Window
                 WinRT.Interop.WindowNative.GetWindowHandle(window), topmost));
         window.Content = page;
         window.SystemBackdrop = CreateBackdrop();
+        if (window.Content is FrameworkElement content)
+        {
+            content.RequestedTheme = _settings.Theme switch
+            {
+                AppTheme.Light => ElementTheme.Light,
+                AppTheme.Dark => ElementTheme.Dark,
+                _ => ElementTheme.Default,
+            };
+        }
+
         window.AppWindow.Resize(new SizeInt32(1040, 680));
         window.Closed += (_, _) =>
         {
@@ -2438,7 +2726,7 @@ public sealed partial class MainWindow : Window
         var window = _layouts.GetForegroundZoneWindow();
         if (window == null)
         {
-            UpdateStatus("当前前台窗口不在可加入白名单的窗口里", StatusLevel.Warn);
+            UpdateStatus(Loc.T("当前前台窗口不在可加入白名单的窗口里"), StatusLevel.Warn);
             return;
         }
 
@@ -2457,27 +2745,27 @@ public sealed partial class MainWindow : Window
             var titleRule = window.Title;
             var combo = new ComboBox
             {
-                Header = "匹配方式",
+                Header = Loc.T("匹配方式"),
                 MinWidth = 360,
                 HorizontalAlignment = HorizontalAlignment.Left,
             };
-            combo.Items.Add($"按进程名：{processRule}");
+            combo.Items.Add(Loc.F($"按进程名：{processRule}"));
             if (!string.IsNullOrWhiteSpace(titleRule))
             {
-                combo.Items.Add($"按窗口标题包含：{titleRule}");
+                combo.Items.Add(Loc.F($"按窗口标题包含：{titleRule}"));
             }
 
             combo.SelectedIndex = 0;
             var content = new StackPanel { Spacing = 10, MinWidth = 360 };
             content.Children.Add(new TextBlock
             {
-                Text = $"前台窗口：{window.Title}",
+                Text = Loc.F($"前台窗口：{window.Title}"),
                 TextWrapping = TextWrapping.Wrap,
             });
             content.Children.Add(combo);
             content.Children.Add(new TextBlock
             {
-                Text = "匹配不区分大小写；白名单窗口不会进入分区，也不会参与重排。",
+                Text = Loc.T("匹配不区分大小写；白名单窗口不会进入分区，也不会参与重排。"),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
                 TextWrapping = TextWrapping.Wrap,
@@ -2486,10 +2774,10 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "加入工作区白名单",
+                Title = Loc.T("加入工作区白名单"),
                 Content = content,
-                PrimaryButtonText = "添加",
-                CloseButtonText = "取消",
+                PrimaryButtonText = Loc.T("添加"),
+                CloseButtonText = Loc.T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -2501,7 +2789,7 @@ public sealed partial class MainWindow : Window
             var rule = combo.SelectedIndex == 0 ? processRule : titleRule;
             if (string.IsNullOrWhiteSpace(rule))
             {
-                UpdateStatus("无法生成白名单规则", StatusLevel.Warn);
+                UpdateStatus(Loc.T("无法生成白名单规则"), StatusLevel.Warn);
                 return;
             }
 
@@ -2525,18 +2813,18 @@ public sealed partial class MainWindow : Window
             if (_zones.IsActive)
             {
                 _zones.Exit();
-                UpdateStatus("分区模式已关闭，窗口保持当前布局；Ctrl+Alt+0 可还原", StatusLevel.Info);
+                UpdateStatus(Loc.T("分区模式已关闭，窗口保持当前布局；Ctrl+Alt+0 可还原"), StatusLevel.Info);
             }
             else
             {
-                UpdateStatus("分区模式已关闭", StatusLevel.Info);
+                UpdateStatus(Loc.T("分区模式已关闭"), StatusLevel.Info);
             }
 
             return;
         }
 
         SetZoneToggle(true);
-        UpdateStatus("分区模式已开启：选一个布局（卡片或 Ctrl+Alt+1..5）进入工作区", StatusLevel.Info);
+        UpdateStatus(Loc.T("分区模式已开启：选一个布局（卡片或 Ctrl+Alt+1..5）进入工作区"), StatusLevel.Info);
     }
 
     /// <summary>
@@ -2559,8 +2847,8 @@ public sealed partial class MainWindow : Window
             {
                 UpdateStatus(
                     unmovable.Count > 0
-                        ? $"当前显示器上可移动窗口不足两个（有 {unmovable.Count} 个提权窗口无法操作）"
-                        : $"当前显示器上可移动窗口不足两个（{windows.Count} 个）",
+                        ? Loc.F($"当前显示器上可移动窗口不足两个（有 {unmovable.Count} 个提权窗口无法操作）")
+                        : Loc.F($"当前显示器上可移动窗口不足两个（{windows.Count} 个）"),
                     StatusLevel.Warn);
                 return;
             }
@@ -2585,7 +2873,7 @@ public sealed partial class MainWindow : Window
                 if (windows.Count < 2)
                 {
                     _zones.RestoreWhitelistTopmost();
-                    UpdateStatus("白名单之外可移动窗口不足两个，未进入工作区", StatusLevel.Warn);
+                    UpdateStatus(Loc.T("白名单之外可移动窗口不足两个，未进入工作区"), StatusLevel.Warn);
                     return;
                 }
 
@@ -2603,16 +2891,16 @@ public sealed partial class MainWindow : Window
             _zones.MarkInitialWhitelist(whitelisted);
             HighlightCard(effective);
             var blockedNote = unmovable.Count > 0
-                ? $"；无法移动：{string.Join("、", unmovable.Select(w => w.Title))}（管理员权限）"
+                ? Loc.F($"；无法移动：{string.Join("、", unmovable.Select(w => w.Title))}（管理员权限）")
                 : string.Empty;
             UpdateStatus(
-                $"分区模式（{LayoutNames.Display(effective)}，鼠标所在显示器）：拖动分隔线同时调整两侧窗口" +
-                $"（{windows.Count} 个），Ctrl+Alt+0 还原并退出{blockedNote}{_entryWhitelistNotice}",
+                Loc.F($"分区模式（{LayoutNames.Display(effective)}，鼠标所在显示器）：拖动分隔线同时调整两侧窗口") +
+                Loc.F($"（{windows.Count} 个），Ctrl+Alt+0 还原并退出{blockedNote}{_entryWhitelistNotice}"),
                 StatusLevel.Info);
         }
         catch (Exception ex)
         {
-            UpdateStatus("进入分区模式失败：" + ex.Message, StatusLevel.Error);
+            UpdateStatus(Loc.T("进入分区模式失败：") + ex.Message, StatusLevel.Error);
             _zones.Exit();
         }
     }
@@ -2652,16 +2940,16 @@ public sealed partial class MainWindow : Window
             CancelCapture(silent: true);
             BringWindowToFront();
 
-            var newcomer = newcomers.FirstOrDefault()?.Title ?? "新窗口";
+            var newcomer = newcomers.FirstOrDefault()?.Title ?? Loc.T("新窗口");
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "工作区放不下新窗口",
+                Title = Loc.T("工作区放不下新窗口"),
                 Content =
-                    $"「{newcomer}」加入后，有窗口的最小尺寸超过了分到的格子。\n\n" +
-                    $"可以最小化最久未使用的 {victims} 个窗口腾出空间，或者让它先留在工作区外。",
-                PrimaryButtonText = $"最小化 {victims} 个并加入",
-                CloseButtonText = "先不加入",
+                    Loc.F($"「{newcomer}」加入后，有窗口的最小尺寸超过了分到的格子。\n\n") +
+                    Loc.F($"可以最小化最久未使用的 {victims} 个窗口腾出空间，或者让它先留在工作区外。"),
+                PrimaryButtonText = Loc.F($"最小化 {victims} 个并加入"),
+                CloseButtonText = Loc.T("先不加入"),
                 DefaultButton = ContentDialogButton.Primary,
             };
 
@@ -2678,7 +2966,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>ZoneSession 的状态栏消息映射到界面的 <see cref="StatusLevel"/>（标注当前显示器）。</summary>
     private void OnZoneStatus(string message, ZoneStatusLevel level) =>
-        UpdateStatus("当前显示器：" + message, level switch
+        UpdateStatus(Loc.T("当前显示器：") + message, level switch
         {
             ZoneStatusLevel.Success => StatusLevel.Success,
             ZoneStatusLevel.Warn => StatusLevel.Warn,
@@ -2826,7 +3114,7 @@ public sealed partial class MainWindow : Window
     {
         var setting = _settings.Hotkeys.FirstOrDefault(
             h => string.Equals(h.Action, action, StringComparison.OrdinalIgnoreCase));
-        return setting?.Combo ?? "未设置";
+        return setting?.Combo ?? Loc.T("未设置");
     }
 
     private void UpdateKeycap(string action)

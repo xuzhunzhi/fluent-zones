@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
 
@@ -41,6 +41,32 @@ public enum UnresizableWindowAction
 
     /// <summary>只跳过，不加入白名单。</summary>
     Skip,
+}
+
+/// <summary>界面语言。</summary>
+public enum AppLanguage
+{
+    /// <summary>跟随系统（中文系统用简体中文，其余用英文）。</summary>
+    System,
+
+    /// <summary>简体中文。</summary>
+    SimplifiedChinese,
+
+    /// <summary>English.</summary>
+    English,
+}
+
+/// <summary>应用主题。</summary>
+public enum AppTheme
+{
+    /// <summary>跟随系统。</summary>
+    System,
+
+    /// <summary>浅色。</summary>
+    Light,
+
+    /// <summary>深色。</summary>
+    Dark,
 }
 
 /// <summary>主窗口的窗口材质。</summary>
@@ -86,6 +112,12 @@ public sealed class AppSettings
 
     /// <summary>主窗口材质：Mica / Mica Alt / 亚克力 / 纯色。</summary>
     public AppMaterial Material { get; set; } = AppMaterial.MicaAlt;
+
+    /// <summary>界面语言：跟随系统 / 简体中文 / English；切换后重启生效。</summary>
+    public AppLanguage Language { get; set; } = AppLanguage.System;
+
+    /// <summary>应用主题：跟随系统 / 浅色 / 深色。</summary>
+    public AppTheme Theme { get; set; } = AppTheme.System;
 
     public bool StartWithWindows { get; set; }
 
@@ -240,6 +272,22 @@ public static class SettingsStore
         }
     }
 
+    /// <summary>删除设置文件；下次启动会加载默认设置。</summary>
+    public static void Delete()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                File.Delete(FilePath);
+            }
+        }
+        catch
+        {
+            // 删不掉就保留原设置
+        }
+    }
+
     /// <summary>把旧目录里的设置（和日志）搬过来，只搬一次。</summary>
     private static void MigrateLegacyFolder()
     {
@@ -286,7 +334,7 @@ public static class StartupRegistration
     public static void SetEnabled(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true)
-            ?? throw new InvalidOperationException("无法写入开机启动项");
+            ?? throw new InvalidOperationException(Loc.T("无法写入开机启动项"));
 
         // 旧名字留下的启动项顺手清掉
         key.DeleteValue(LegacyValueName, throwOnMissingValue: false);
@@ -294,7 +342,7 @@ public static class StartupRegistration
         if (enabled)
         {
             var exe = Environment.ProcessPath
-                ?? throw new InvalidOperationException("无法定位程序路径");
+                ?? throw new InvalidOperationException(Loc.T("无法定位程序路径"));
             key.SetValue(ValueName, $"\"{exe}\" --minimized", RegistryValueKind.String);
         }
         else

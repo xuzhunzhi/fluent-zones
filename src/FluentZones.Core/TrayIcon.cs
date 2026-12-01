@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace FluentZones.Core;
 
@@ -50,17 +50,17 @@ public sealed class TrayIcon : IDisposable
 
         if (!_ready.Wait(TimeSpan.FromSeconds(10)))
         {
-            throw new TimeoutException("托盘线程启动超时");
+            throw new TimeoutException(Loc.T("托盘线程启动超时"));
         }
 
         if (_startupError != null)
         {
-            throw new InvalidOperationException("托盘图标启动失败", _startupError);
+            throw new InvalidOperationException(Loc.T("托盘图标启动失败"), _startupError);
         }
 
         if (_hwnd == IntPtr.Zero)
         {
-            throw new InvalidOperationException("托盘窗口创建失败");
+            throw new InvalidOperationException(Loc.T("托盘窗口创建失败"));
         }
     }
 
@@ -79,7 +79,7 @@ public sealed class TrayIcon : IDisposable
             if (NativeMethods.RegisterClass(ref windowClass) == 0 &&
                 Marshal.GetLastWin32Error() != 1410)
             {
-                throw new InvalidOperationException("注册托盘窗口类失败");
+                throw new InvalidOperationException(Loc.T("注册托盘窗口类失败"));
             }
 
             _hwnd = NativeMethods.CreateWindowEx(
@@ -87,13 +87,13 @@ public sealed class TrayIcon : IDisposable
                 IntPtr.Zero, IntPtr.Zero, windowClass.hInstance, IntPtr.Zero);
             if (_hwnd == IntPtr.Zero)
             {
-                throw new InvalidOperationException("创建托盘窗口失败");
+                throw new InvalidOperationException(Loc.T("创建托盘窗口失败"));
             }
 
             _icon = LoadTrayIcon();
             if (_icon == IntPtr.Zero)
             {
-                throw new InvalidOperationException("加载托盘图标失败");
+                throw new InvalidOperationException(Loc.T("加载托盘图标失败"));
             }
 
             _data = new NativeMethods.NOTIFYICONDATA
@@ -111,7 +111,7 @@ public sealed class TrayIcon : IDisposable
 
             if (!NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_ADD, ref _data))
             {
-                throw new InvalidOperationException("Shell_NotifyIcon(NIM_ADD) 失败");
+                throw new InvalidOperationException(Loc.T("Shell_NotifyIcon(NIM_ADD) 失败"));
             }
         }
         catch (Exception ex)
@@ -176,9 +176,9 @@ public sealed class TrayIcon : IDisposable
 
         try
         {
-            NativeMethods.AppendMenu(menu, 0, new UIntPtr(IdOpen), "打开主窗口");
+            NativeMethods.AppendMenu(menu, 0, new UIntPtr(IdOpen), Loc.T("打开主窗口"));
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, UIntPtr.Zero, null);
-            NativeMethods.AppendMenu(menu, 0, new UIntPtr(IdExit), "退出");
+            NativeMethods.AppendMenu(menu, 0, new UIntPtr(IdExit), Loc.T("退出"));
 
             // 必须先让托盘窗口到前台，点菜单外面才会收起。
             NativeMethods.SetForegroundWindow(_hwnd);

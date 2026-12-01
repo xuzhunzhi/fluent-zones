@@ -1,4 +1,4 @@
-namespace FluentZones.Core;
+﻿namespace FluentZones.Core;
 
 /// <summary>
 /// 顶层窗口的创建 / 销毁 / 显示 / 隐藏事件（SetWinEventHook，WINEVENT_OUTOFCONTEXT）。
@@ -40,7 +40,7 @@ public sealed class WinEventWatcher : IDisposable
         if (_hook == IntPtr.Zero || _minimizeHook == IntPtr.Zero)
         {
             Dispose();
-            throw new InvalidOperationException("SetWinEventHook 失败");
+            throw new InvalidOperationException(Loc.T("SetWinEventHook 失败"));
         }
     }
 

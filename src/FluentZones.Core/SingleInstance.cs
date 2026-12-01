@@ -38,6 +38,24 @@ public static class SingleInstance
         }
     }
 
+    /// <summary>
+    /// 释放单实例锁。重启自己之前调用，否则新进程会认为已有实例在运行而直接退出。
+    /// </summary>
+    public static void Release()
+    {
+        try
+        {
+            _mutex?.ReleaseMutex();
+        }
+        catch
+        {
+            // 没有持有锁（或已经释放）时忽略
+        }
+
+        _mutex?.Dispose();
+        _mutex = null;
+    }
+
     /// <summary>判断命名实例是否已经在运行（不持有锁）。</summary>
     public static bool IsRunning(string name)
     {

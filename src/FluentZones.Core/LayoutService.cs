@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace FluentZones.Core;
 
@@ -137,7 +137,7 @@ public sealed class LayoutService
             var scoped = ScopeWindows(all, options.Scope);
             if (scoped.Count == 0)
             {
-                return LayoutResult.Fail("没有找到可以排列的窗口");
+                return LayoutResult.Fail(Loc.T("没有找到可以排列的窗口"));
             }
 
             var blocked = scoped.Where(w => w.CannotMove).ToList();
@@ -152,7 +152,7 @@ public sealed class LayoutService
             {
                 return new LayoutResult(
                     false,
-                    "这些窗口都以管理员权限运行，本工具权限不足，动不了它们",
+                    Loc.T("这些窗口都以管理员权限运行，本工具权限不足，动不了它们"),
                     0,
                     kind,
                     Unmovable: blocked);
@@ -189,7 +189,7 @@ public sealed class LayoutService
             {
                 return new LayoutResult(
                     false,
-                    "窗口都以管理员权限运行，本工具权限不足，动不了它们",
+                    Loc.T("窗口都以管理员权限运行，本工具权限不足，动不了它们"),
                     0,
                     kind,
                     Unmovable: blocked);
@@ -259,20 +259,20 @@ public sealed class LayoutService
                 }
             }
 
-            var parts = new List<string> { $"已排列 {plan.Count} 个窗口" };
+            var parts = new List<string> { Loc.F($"已排列 {plan.Count} 个窗口") };
             if (unfit.Count > 0)
             {
-                parts.Add($"{unfit.Count} 个窗口放不下，保持原位");
+                parts.Add(Loc.F($"{unfit.Count} 个窗口放不下，保持原位"));
             }
 
             if (victims.Count > 0)
             {
-                parts.Add($"最小化 {victims.Count} 个最久未使用的窗口");
+                parts.Add(Loc.F($"最小化 {victims.Count} 个最久未使用的窗口"));
             }
 
             if (groups.Count > 1)
             {
-                parts.Add($"{groups.Count} 台显示器");
+                parts.Add(Loc.F($"{groups.Count} 台显示器"));
             }
 
             parts.AddRange(notes);
@@ -290,10 +290,10 @@ public sealed class LayoutService
                 var names = string.Join("、", blocked.Take(3).Select(w => w.Title));
                 if (blocked.Count > 3)
                 {
-                    names += $" 等 {blocked.Count} 个";
+                    names += Loc.F($" 等 {blocked.Count} 个");
                 }
 
-                parts.Add($"无法移动：{names}（管理员权限）");
+                parts.Add(Loc.F($"无法移动：{names}（管理员权限）"));
             }
 
             var message = $"{LayoutNames.Display(kind)}：" + string.Join("，", parts);
@@ -314,7 +314,7 @@ public sealed class LayoutService
         var scoped = GetWindows(options.Scope).Where(w => !w.CannotMove).ToList();
         if (scoped.Count == 0)
         {
-            return (new List<PreviewItem>(), "没有窗口");
+            return (new List<PreviewItem>(), Loc.T("没有窗口"));
         }
 
         var gap = Math.Clamp(options.Gap, 0, 200);
@@ -345,7 +345,7 @@ public sealed class LayoutService
         {
             var suggestion = FindMinimalMinimize(scoped, kind, gap, limits, options.ColumnsLimit);
             note = (note.Length > 0 ? note + "；" : string.Empty) +
-                   $"放不下，建议最小化 {suggestion.Count} 个";
+                   Loc.F($"放不下，建议最小化 {suggestion.Count} 个");
         }
 
         return (items, note);
@@ -452,7 +452,7 @@ public sealed class LayoutService
         {
             if (_snapshot.Count == 0)
             {
-                return LayoutResult.Fail("还没有可以还原的布局");
+                return LayoutResult.Fail(Loc.T("还没有可以还原的布局"));
             }
 
             var restored = 0;
@@ -501,7 +501,7 @@ public sealed class LayoutService
                 $"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} restore n={restored}",
             });
 
-            return new LayoutResult(true, $"已还原 {restored} 个窗口的位置", restored);
+            return new LayoutResult(true, Loc.F($"已还原 {restored} 个窗口的位置"), restored);
         }
     }
 
@@ -606,16 +606,16 @@ public sealed class LayoutService
 
         var labels = new (SkipReason Reason, string Text)[]
         {
-            (SkipReason.Minimized, "最小化"),
-            (SkipReason.ToolWindow, "工具窗口"),
-            (SkipReason.Cloaked, "其它虚拟桌面"),
+            (SkipReason.Minimized, Loc.T("最小化")),
+            (SkipReason.ToolWindow, Loc.T("工具窗口")),
+            (SkipReason.Cloaked, Loc.T("其它虚拟桌面")),
         };
 
         var parts = labels
             .Where(l => counts.ContainsKey(l.Reason))
             .Select(l => $"{l.Text} {counts[l.Reason]}");
 
-        return "未参与：" + string.Join("，", parts);
+        return Loc.T("未参与：") + string.Join("，", parts);
     }
 
     private static List<WindowGroup> GroupByMonitor(List<WindowInfo> windows) =>
@@ -885,7 +885,7 @@ public sealed class LayoutService
         return fallbackSuggestion.Count > 0
             ? LayoutResult.Choice(kind, fallbackSuggestion)
             : LayoutResult.Fail(
-                $"{LayoutNames.Display(kind)}：窗口最小尺寸放不下，可以改用层叠（Ctrl+Alt+1）");
+                Loc.F($"{LayoutNames.Display(kind)}：窗口最小尺寸放不下，可以改用层叠（Ctrl+Alt+1）"));
     }
 
     /// <summary>找出最少要最小化几个（从 Z 序最底层开始）才能排得下。</summary>
@@ -984,7 +984,7 @@ public sealed class LayoutService
         {
             ordered = new List<WindowInfo>(effective.Count) { pinned };
             ordered.AddRange(effective.Where(w => w.Handle != preferredMain));
-            note = $"「{pinned.Title}」已放到主窗";
+            note = Loc.F($"「{pinned.Title}」已放到主窗");
         }
 
         ZoneWorkspace workspace;

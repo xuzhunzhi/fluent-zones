@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace FluentZones.Core;
 
@@ -106,7 +106,7 @@ public sealed class ZoneTitleDragHook : IDisposable
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || _startupError != null ||
             _hook == IntPtr.Zero || _thumbHwnd == IntPtr.Zero || _grayHwnd == IntPtr.Zero)
         {
-            throw new InvalidOperationException("标题栏交换钩子启动失败", _startupError);
+            throw new InvalidOperationException(Loc.T("标题栏交换钩子启动失败"), _startupError);
         }
     }
 
@@ -139,7 +139,7 @@ public sealed class ZoneTitleDragHook : IDisposable
 
             if (NativeMethods.RegisterClass(ref wc) == 0 && Marshal.GetLastWin32Error() != 1410)
             {
-                throw new InvalidOperationException("注册标题栏交换窗口类失败");
+                throw new InvalidOperationException(Loc.T("注册标题栏交换窗口类失败"));
             }
 
             const int exStyle = NativeMethods.WS_EX_LAYERED |
@@ -157,7 +157,7 @@ public sealed class ZoneTitleDragHook : IDisposable
 
             if (_thumbHwnd == IntPtr.Zero || _grayHwnd == IntPtr.Zero)
             {
-                throw new InvalidOperationException("创建标题栏交换覆盖层失败");
+                throw new InvalidOperationException(Loc.T("创建标题栏交换覆盖层失败"));
             }
 
             NativeMethods.SetLayeredWindowAttributes(_thumbHwnd, 0, 190, NativeMethods.LWA_ALPHA);
@@ -166,7 +166,7 @@ public sealed class ZoneTitleDragHook : IDisposable
                 NativeMethods.WH_MOUSE_LL, _proc, NativeMethods.GetModuleHandle(null), 0);
             if (_hook == IntPtr.Zero)
             {
-                throw new InvalidOperationException("SetWindowsHookEx 失败");
+                throw new InvalidOperationException(Loc.T("SetWindowsHookEx 失败"));
             }
         }
         catch (Exception ex)
