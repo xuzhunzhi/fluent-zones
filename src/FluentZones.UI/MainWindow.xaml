@@ -37,9 +37,8 @@
                         IsTitleBarAutoPaddingEnabled="False"
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.Resources>
-                <!-- 内容区和导航栏透出窗口材质；分隔线用 NavigationView 默认的主题色细线 -->
+                <!-- 内容区透出窗口材质；导航栏保留 NavigationView 默认的亚克力底色，compact 图标才有对比度 -->
                 <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
-                <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
             </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="首页" Tag="home">
