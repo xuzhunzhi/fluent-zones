@@ -5,6 +5,12 @@ cd /d "%~dp0"
 set "DOTNET=%USERPROFILE%\.dotnet\dotnet.exe"
 if not exist "%DOTNET%" set "DOTNET=dotnet"
 
+rem 版本号只从 csproj 读，避免这个旧入口和正式打包版本不一致
+set "VERSION="
+for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "$x=[xml](Get-Content 'src\FluentZones.UI\FluentZones.UI.csproj'); @($x.Project.PropertyGroup.Version) | Where-Object { $_ } | Select-Object -First 1"`) do set "VERSION=%%v"
+if not defined VERSION set "VERSION=0.0.0"
+set "VERSION=%VERSION: =%"
+
 if exist dist rmdir /s /q dist
 
 echo Publishing self-contained package (win-x64)...
@@ -33,9 +39,9 @@ if errorlevel 1 (
 )
 
 echo Zipping...
-powershell -NoProfile -Command "Compress-Archive -Path 'dist\FluentZones\*' -DestinationPath 'dist\fluent-zones-v0.1.0-win-x64.zip' -Force"
+powershell -NoProfile -Command "Compress-Archive -Path 'dist\FluentZones\*' -DestinationPath 'dist\fluent-zones-v%VERSION%-win-x64.zip' -Force"
 
 echo.
-echo Done: dist\fluent-zones-v0.1.0-win-x64.zip
-dir /b "dist\fluent-zones-v0.1.0-win-x64.zip"
+echo Done: dist\fluent-zones-v%VERSION%-win-x64.zip
+dir /b "dist\fluent-zones-v%VERSION%-win-x64.zip"
 pause

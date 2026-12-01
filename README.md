@@ -123,9 +123,9 @@ package-all.cmd
 
 一次生成三件产物（都在 `dist\`）：
 
-- `fluent-zones-v0.1.0-win-x64.zip`：便携版，自包含 .NET 8 + Windows App SDK，解压双击 `FluentZones.exe` 即可运行；
-- `FluentZones-0.1.0-Setup-x64.exe`：EXE 安装包（装到 `%LOCALAPPDATA%\Programs`，不需要管理员），开始菜单带「Fluent Zones（管理员）」快捷方式；
-- `FluentZones-0.1.0-x64.msix`：MSIX，用于 Microsoft Store 上架（¥12 赞助费）或 GitHub 侧载（需自行签名）。
+- `fluent-zones-v<版本>-win-x64.zip`：便携版，自包含 .NET 8 + Windows App SDK，解压双击 `FluentZones.exe` 即可运行；
+- `FluentZones-<版本>-Setup-x64.exe`：EXE 安装包（装到 `%LOCALAPPDATA%\Programs`，不需要管理员），开始菜单带「Fluent Zones（管理员）」快捷方式；
+- `FluentZones-<版本>-x64.msix`：MSIX，用于 Microsoft Store 上架（¥12 赞助费）或 GitHub 侧载（需自行签名）。
 
 两条渠道的分工、商店上架步骤、MSIX 签名与管理员模式说明见 [发布与分发](docs/RELEASING.md)。
 
