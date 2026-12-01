@@ -54,6 +54,11 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="关于" Tag="about">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE946;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="设置" Tag="settings">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE713;" />
@@ -372,7 +377,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 设置（关于并入这里） -->
+                <!-- 设置 -->
                 <StackPanel x:Name="SettingsPanel" Spacing="20" Visibility="Collapsed">
                     <TextBlock Text="设置" Style="{StaticResource SubtitleTextBlockStyle}" />
 
@@ -401,8 +406,11 @@
                             </Grid>
                         </Border>
                     </StackPanel>
+                </StackPanel>
 
-                    <TextBlock Text="关于" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <!-- 关于 -->
+                <StackPanel x:Name="AboutPanel" Spacing="20" Visibility="Collapsed">
+                    <TextBlock Text="关于" Style="{StaticResource SubtitleTextBlockStyle}" />
 
                     <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
                         <Border Width="64" Height="64" CornerRadius="14"

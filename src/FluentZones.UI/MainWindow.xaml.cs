@@ -1023,6 +1023,7 @@ public sealed partial class MainWindow : Window
         }
         HotkeysPanel.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        AboutPanel.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
         ContentScroller.ChangeView(null, 0, null, true);
     }
 
