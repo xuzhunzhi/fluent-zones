@@ -47,7 +47,13 @@ if (-not $Version) {
 }
 
 if ($Version -notmatch '^\d+\.\d+\.\d+') {
-    throw "版本号格式不对：$Version（需要形如 0.1.0）"
+    throw "版本号格式不对：$Version（需要形如 0.1.0 或 0.2.0-beta.1）"
+}
+
+# MSIX 的标识版本只能是四段数字；显示/文件名仍保留 beta 后缀。
+$numericVersion = ($Version -split '[-+]')[0]
+if ($numericVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw "MSIX 数字版本解析失败：$Version"
 }
 
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
@@ -55,7 +61,7 @@ New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 # 1. 先正常 build 一次，拿到 .xbf；publish 不会带编译后的 XAML
 if (-not $SkipPublish) {
     Invoke-Step "dotnet build（拿 XAML 资源）"
-    & $dotnet build $project -c Release -p:Platform=x64
+    & $dotnet build $project -c Release -p:Platform=x64 -p:Version=$Version
     if ($LASTEXITCODE -ne 0) { throw "build 失败" }
 
     # 2. 自包含 publish（.NET 运行时 + Windows App SDK 都带上）
@@ -63,13 +69,14 @@ if (-not $SkipPublish) {
     if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
     & $dotnet publish $project -c Release -p:Platform=x64 -r win-x64 --self-contained true `
         -p:WindowsAppSDKSelfContained=true -p:EnableMsixTooling=true `
+        -p:Version=$Version `
         -p:DebugType=none -p:DebugSymbols=false -o $payload
     if ($LASTEXITCODE -ne 0) { throw "publish 失败" }
 
     Copy-Item "$binDir\*.xbf" "$payload\" -Force
 
     # publish 会把 bin 的 runtimeconfig 改写成自包含，重编一次恢复，run.cmd 才能继续用
-    & $dotnet build $project -c Release -p:Platform=x64 | Out-Null
+    & $dotnet build $project -c Release -p:Platform=x64 -p:Version=$Version | Out-Null
 }
 elseif (-not (Test-Path $payload)) {
     throw "没有现成的 dist\FluentZones，去掉 -SkipPublish 先 publish 一次"
@@ -94,10 +101,10 @@ if (-not $SkipMsix) {
     New-Item -ItemType Directory -Force -Path "$stage\Assets" | Out-Null
     Copy-Item "packaging\msix\Assets\*" "$stage\Assets\" -Force
 
-    # 版本号写进 manifest（四段式）
+    # 版本号写进 manifest（四段式，beta 后缀只留在文件名/应用显示里）
     $manifestPath = Join-Path $stage "AppxManifest.xml"
     $manifest = Get-Content $manifestPath -Raw
-    $manifest = $manifest -replace 'Version="\d+\.\d+\.\d+\.0"', "Version=`"$Version.0`""
+    $manifest = $manifest -replace 'Version="\d+\.\d+\.\d+\.0"', "Version=`"$numericVersion.0`""
     [System.IO.File]::WriteAllText($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
 
     $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |

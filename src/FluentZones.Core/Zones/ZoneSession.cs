@@ -107,6 +107,12 @@ public sealed class ZoneSession : IDisposable
     /// <summary>当前工作区；null = 不在工作区里。</summary>
     public ZoneWorkspace? Workspace { get; private set; }
 
+    /// <summary>当前是否固定 N 格策略（用于状态栏显示）。</summary>
+    public bool IsFixedSlotMode => _fixedSlots;
+
+    /// <summary>当前槽位数（固定档下就是 N，含空槽）。</summary>
+    public int SlotCount => Workspace?.WindowsInOrder().Count ?? 0;
+
     /// <summary>当前布局类型（进入时确定，切换布局时重建）。</summary>
     public LayoutKind Kind { get; private set; }
 
@@ -418,6 +424,15 @@ public sealed class ZoneSession : IDisposable
         EnsureTitleHook();
         Apply(workspace);
         StartWatch();
+
+        LayoutLog.Write(new[]
+        {
+            "=== enter " + kind,
+            "  strategy=" + (strategy == ZoneSlotStrategy.Fixed ? "fixed" : strategy.ToString().ToLowerInvariant()),
+            "  windows=" + windows.Count,
+            "  slots=" + workspace.WindowsInOrder().Count,
+            "  order=" + string.Join("|", workspace.WindowsInOrder().Select(w => w.Title)),
+        });
         return true;
     }
 
@@ -483,6 +498,8 @@ public sealed class ZoneSession : IDisposable
         RestoreWhitelistTopmost();
         _windowHandles.Clear();
         _lastOrder.Clear();
+
+        LayoutLog.Write(new[] { "=== exit" });
 
         if (notifyStatus)
         {
@@ -614,6 +631,7 @@ public sealed class ZoneSession : IDisposable
         }
 
         var missing = _windowHandles.Count - windows.Count;
+        var promoted = new List<WindowInfo>();
         for (var i = 0; i < _parked.Count && missing > 0;)
         {
             var handle = _parked[i].Handle;
@@ -631,7 +649,18 @@ public sealed class ZoneSession : IDisposable
             _parked.RemoveAt(i);
             _parkedHandles.Remove(handle);
             windows.Add(current);
+            promoted.Add(current);
             missing--;
+        }
+
+        if (promoted.Count > 0)
+        {
+            LayoutLog.Write(new[]
+            {
+                "=== promote",
+                "  windows=" + string.Join("|", promoted.Select(w => w.Title)),
+                "  queue=" + _parked.Count,
+            });
         }
     }
 
@@ -653,6 +682,9 @@ public sealed class ZoneSession : IDisposable
         bool Occupied(WindowInfo slot) => live.ContainsKey(slot.Handle);
         var changed = false;
         var queueChanged = false;
+        var filled = new List<WindowInfo>();
+        var evicted = new List<WindowInfo>();
+        var promotedWindows = new List<WindowInfo>();
 
         var newcomers = zOrder
             .Where(w => slots.All(s => s.Handle != w.Handle) && !_parkedHandles.Contains(w.Handle))
@@ -664,6 +696,7 @@ public sealed class ZoneSession : IDisposable
             if (empty >= 0)
             {
                 slots[empty] = newcomer;
+                filled.Add(newcomer);
                 changed = true;
                 continue;
             }
@@ -687,6 +720,7 @@ public sealed class ZoneSession : IDisposable
             {
                 // 槽位里已经没有可踢的旧窗口：新窗口直接进右下角队列。
                 AddParked(newcomer);
+                evicted.Add(newcomer);
                 queueChanged = true;
                 continue;
             }
@@ -694,6 +728,7 @@ public sealed class ZoneSession : IDisposable
             var victimIndex = slots.FindIndex(s => s.Handle == victim.Handle);
             slots[victimIndex] = newcomer;
             AddParked(victim);
+            evicted.Add(victim);
             queueChanged = true;
             changed = true;
         }
@@ -714,6 +749,7 @@ public sealed class ZoneSession : IDisposable
 
             slots[i] = promoted;
             live[promoted.Handle] = promoted;
+            promotedWindows.Add(promoted);
             changed = true;
         }
 
@@ -743,6 +779,15 @@ public sealed class ZoneSession : IDisposable
         UpdateWindowHandles(active);
         if (changed)
         {
+            LayoutLog.Write(new[]
+            {
+                "=== fixed sync",
+                "  slots=" + string.Join("|", slots.Select(s => Occupied(s) ? s.Title : "-")),
+                "  filled=" + string.Join("|", filled.Select(w => w.Title)),
+                "  evicted=" + string.Join("|", evicted.Select(w => w.Title)),
+                "  promoted=" + string.Join("|", promotedWindows.Select(w => w.Title)),
+                "  queue=" + _parked.Count,
+            });
             StatusRequested?.Invoke(
                 Loc.F($"分区模式：固定 {slots.Count} 格，{active.Count} 个窗口上屏")
                 + (_parked.Count > 0 ? Loc.F($"，{_parked.Count} 个在右下角队列") : string.Empty),
@@ -802,6 +847,8 @@ public sealed class ZoneSession : IDisposable
         {
             return false;
         }
+
+        var beforeOrder = string.Join("|", ordered.Select(w => w.Title));
 
         // 关闭 / 最小化 / 移到其它显示器的队列项直接丢掉。
         for (var i = _parked.Count - 1; i >= 0; i--)
@@ -890,6 +937,14 @@ public sealed class ZoneSession : IDisposable
 
         NativeMethods.SetForegroundWindow(ordered[0].Handle);
 
+        LayoutLog.Write(new[]
+        {
+            "=== rotate " + (backward ? "backward" : "forward"),
+            "  before=" + beforeOrder,
+            "  after=" + string.Join("|", ordered.Select(w => w.Title)),
+            "  queue=" + string.Join("|", _parked.Select(w => w.Title)),
+        });
+
         var direction = backward ? Loc.T("上一个") : Loc.T("下一个");
         StatusRequested?.Invoke(
             promoted != null
@@ -940,6 +995,12 @@ public sealed class ZoneSession : IDisposable
         }
 
         PlaceRequested?.Invoke(placements);
+        LayoutLog.Write(new[]
+        {
+            "=== park",
+            "  windows=" + string.Join("|", windows.Select(w => w.Title)),
+            "  queue=" + _parked.Count,
+        });
         StatusRequested?.Invoke(
             Loc.F($"分区模式：已把 {added} 个窗口移到右下角队列"), ZoneStatusLevel.Info);
     }
@@ -1185,9 +1246,13 @@ public sealed class ZoneSession : IDisposable
             return false;
         }
 
-        // 对话拖得久了，会话可能已切换布局/退出；只接受窗口集合仍一致的候选。
-        var handles = result.Candidate.WindowsInOrder().Select(w => w.Handle).ToHashSet();
-        if (!handles.SetEquals(_windowHandles))
+        // 对话拖得久了，会话可能已切换布局/退出；只接受当前活动窗口都还在候选里的结果。
+        // 固定 N 格的空槽可能还留着已关闭/隐藏窗口的句柄，它们不要求出现在活动集合里；
+        // 这里只保证“当前上屏的窗口一个都没丢”，避免空槽存在时交换永远提交失败。
+        var candidateHandles = result.Candidate.WindowsInOrder()
+            .Select(w => w.Handle)
+            .ToHashSet();
+        if (!_windowHandles.All(candidateHandles.Contains))
         {
             return false;
         }

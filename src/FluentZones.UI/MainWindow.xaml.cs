@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Reflection;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Input;
@@ -1264,11 +1265,17 @@ public sealed partial class MainWindow : Window
 
     private void SetVersionText()
     {
-        var version = typeof(MainWindow).Assembly.GetName().Version;
-        var text = version is null
-            ? Loc.T("版本 0.1.0")
-            : Loc.F($"版本 {version.Major}.{version.Minor}.{version.Build}");
+        // 用 InformationalVersion 而不是 AssemblyVersion：打包 beta 时通过
+        // -p:Version=0.2.0-beta.1 传入的预发布标识才能显示在关于/设置页。
+        var assembly = typeof(MainWindow).Assembly;
+        var informational = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+        var display = string.IsNullOrWhiteSpace(informational)
+            ? assembly.GetName().Version?.ToString(3) ?? "0.1.0"
+            : informational.Split('+')[0];
 
+        var text = Loc.F($"版本 {display}");
         VersionText.Text = text;
         if (SettingsVersionText != null)
         {
@@ -3158,7 +3165,8 @@ public sealed partial class MainWindow : Window
                 : string.Empty;
             UpdateStatus(
                 Loc.F($"分区模式（{LayoutNames.Display(effective)}，鼠标所在显示器）：拖动分隔线同时调整两侧窗口") +
-                Loc.F($"（{windows.Count} 个），Ctrl+Alt+0 还原并退出{blockedNote}{_entryWhitelistNotice}"),
+                Loc.F($"（{windows.Count} 个），Ctrl+Alt+0 还原并退出{blockedNote}{_entryWhitelistNotice}") +
+                Loc.F($"；策略：{(_zones.IsFixedSlotMode ? Loc.F($"固定 {_zones.SlotCount} 格") : Loc.T("动态分配"))}"),
                 StatusLevel.Info);
         }
         catch (Exception ex)

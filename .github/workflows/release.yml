@@ -24,10 +24,16 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
-      # 版本取 csproj 里的 <Version>；tag 只用于 Release 名称
+      # 版本优先取 tag（v0.2.0-beta.1 → 0.2.0-beta.1），普通构建回退到 csproj。
       - name: Build portable zip + MSIX + installer
         shell: pwsh
-        run: ./packaging/build-release.ps1
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME) {
+            $version = $env:GITHUB_REF_NAME -replace '^v', ''
+            ./packaging/build-release.ps1 -Version $version
+          } else {
+            ./packaging/build-release.ps1
+          }
 
       - name: Sign MSIX (optional)
         if: env.MSIX_PFX_BASE64 != ''
@@ -60,3 +66,4 @@ jobs:
             dist/*.msix
             dist/*Setup*.exe
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

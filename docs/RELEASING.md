@@ -37,11 +37,14 @@ powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1
 参数：
 
 - `-Version 0.2.0`：覆盖版本号（默认取 `src/FluentZones.UI/FluentZones.UI.csproj` 的 `<Version>`）；
+  预发布可写 `-Version 0.2.0-beta.1`：zip / Setup / About 页显示都用这串，MSIX 的包标识自动取数字部分 `0.2.0.0`；
 - `-SkipPublish`：复用已经 publish 好的 `dist\FluentZones`；
 - `-SkipMsix` / `-SkipInstall`：只出其中一部分；
 - `-CertPath .\sign.pfx -CertPassword ***`：给 MSIX 签名。
 
 > 版本号只在一处改：csproj。zip / exe / msix 文件名和 manifest 版本都会跟着走。
+> 打 beta 时用 `-Version 0.2.0-beta.1` 覆盖；应用内“关于”读取 `AssemblyInformationalVersion`，
+> 因此文件名、GitHub tag、软件里显示的版本三处会一致（MSIX 包标识仍是数字 `0.2.0.0`）。
 
 ## 2. Microsoft Store（¥12 赞助费）
 
@@ -116,9 +119,11 @@ CI 里签名：配 `MSIX_PFX_BASE64`、`MSIX_PFX_PASSWORD` 两个 secrets（work
 
 ## 5. 发布检查清单
 
-- [ ] 改 `FluentZones.UI.csproj` 的 `<Version>`（例如 `0.2.0`）；
+- [ ] 稳定版改 `FluentZones.UI.csproj` 的 `<Version>`（例如 `0.2.0`）；beta 不改 csproj，打包时传 `-Version 0.2.0-beta.1`；
+- [ ] 打包：`powershell -File packaging\build-release.ps1 -Version 0.2.0-beta.1`（或稳定版不带参数）；
+- [ ] 确认 About 页显示的文件名版本与 `dist\` 产物一致；
 - [ ] 更新 [README.md](../README.md) 的版本/功能说明；
-- [ ] `package-all.cmd` 三件产物齐全；
+- [ ] `package-all.cmd` 三件产物齐全（beta 也用同一个脚本 + `-Version`）；
 - [ ] 便携版解压能启动、安装包能装能卸、`Ctrl+Alt+0` / 分区模式正常；
 - [ ] 需要商店的话，先替换 manifest 身份再打包/上传；
-- [ ] 打 tag `v0.2.0` 推 GitHub，确认 Actions 产物与 Release 附件。
+- [ ] 打 tag（稳定版 `v0.2.0`，beta `v0.2.0-beta.1`）推 GitHub，确认 Actions 产物与 Release 附件；带 `-` 的 tag 会自动标成 prerelease。
