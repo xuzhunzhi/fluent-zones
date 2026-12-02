@@ -101,10 +101,14 @@ if (-not $SkipMsix) {
     New-Item -ItemType Directory -Force -Path "$stage\Assets" | Out-Null
     Copy-Item "packaging\msix\Assets\*" "$stage\Assets\" -Force
 
-    # 版本号写进 manifest（四段式，beta 后缀只留在文件名/应用显示里）
+    # 版本号写进 manifest（四段式，beta 后缀只留在文件名/应用显示里）。
+    # 只改 <Identity> 的 Version，不能误伤 TargetDeviceFamily 的 MinVersion。
     $manifestPath = Join-Path $stage "AppxManifest.xml"
     $manifest = Get-Content $manifestPath -Raw
-    $manifest = $manifest -replace 'Version="\d+\.\d+\.\d+\.0"', "Version=`"$numericVersion.0`""
+    $manifest = [regex]::Replace(
+        $manifest,
+        '(<Identity[\s\S]*?Version=")(\d+\.\d+\.\d+)\.0(")',
+        { param($match) $match.Groups[1].Value + $numericVersion + '.0' + $match.Groups[3].Value })
     [System.IO.File]::WriteAllText($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
 
     $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |

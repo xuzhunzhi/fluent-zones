@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -19,7 +19,7 @@
     <LangVersion>latest</LangVersion>
     <CodePage>65001</CodePage>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.1.118</Version>
+    <Version>0.2.0</Version>
     <AssemblyTitle>Fluent Zones</AssemblyTitle>
     <Product>Fluent Zones</Product>
     <Company>XuZhunzhi</Company>
@@ -41,3 +41,4 @@
   </ItemGroup>
 
 </Project>
+
