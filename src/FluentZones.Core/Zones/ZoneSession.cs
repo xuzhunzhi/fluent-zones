@@ -55,6 +55,10 @@ public sealed class ZoneSession : IDisposable
     private readonly List<WindowInfo> _parked = new();
     private readonly HashSet<IntPtr> _parkedHandles = new();
 
+    // 每个槽位自己的 FIFO（下标与 Workspace.WindowsInOrder() 对齐）；
+    // 固定 N 格下关闭/最小化某个槽位时，只从该槽位的队列补位。
+    private readonly List<List<WindowInfo>> _slotQueues = new();
+
     // 固定 N 格：槽位数在进入时确定，之后新窗口踢出旧窗口、空槽保留。
     private bool _fixedSlots;
     private int _slotCount;
@@ -138,6 +142,12 @@ public sealed class ZoneSession : IDisposable
         if (_fixedSlots)
         {
             _slotCount = Workspace.WindowsInOrder().Count;
+            EnsureSlotQueues(_slotCount);
+        }
+        else
+        {
+            // 动态模式统一走会话级队列；槽位队列里的窗口仍在 _parked 里，不会丢。
+            _slotQueues.Clear();
         }
     }
 
@@ -253,6 +263,7 @@ public sealed class ZoneSession : IDisposable
         _pinnedByMin.Clear();
         _parked.Clear();
         _parkedHandles.Clear();
+        _slotQueues.Clear();
 
         windows = await FilterUnresizableAsync(windows, monitor);
 
@@ -493,6 +504,7 @@ public sealed class ZoneSession : IDisposable
         _pinnedByMin.Clear();
         _parked.Clear();
         _parkedHandles.Clear();
+        _slotQueues.Clear();
         _minimizeSyncQueued = false;
         _snappingBack = false;
         RestoreWhitelistTopmost();
@@ -641,13 +653,12 @@ public sealed class ZoneSession : IDisposable
                 current.Monitor != Monitor ||
                 NativeMethods.IsIconic(handle))
             {
-                _parked.RemoveAt(i);
-                _parkedHandles.Remove(handle);
+                RemoveParked(_parked[i]);
                 continue;
             }
 
-            _parked.RemoveAt(i);
-            _parkedHandles.Remove(handle);
+            var promotedWindow = _parked[i];
+            RemoveParked(promotedWindow);
             windows.Add(current);
             promoted.Add(current);
             missing--;
@@ -678,6 +689,7 @@ public sealed class ZoneSession : IDisposable
         }
 
         var slots = workspace.WindowsInOrder();
+        EnsureSlotQueues(slots.Count);
         var live = windows.ToDictionary(w => w.Handle);
         bool Occupied(WindowInfo slot) => live.ContainsKey(slot.Handle);
         var changed = false;
@@ -689,6 +701,26 @@ public sealed class ZoneSession : IDisposable
         var newcomers = zOrder
             .Where(w => slots.All(s => s.Handle != w.Handle) && !_parkedHandles.Contains(w.Handle))
             .ToList();
+
+        // 关闭/最小化空出的槽位先按该槽自己的队列补位；队列为空才留给新窗口。
+        for (var i = 0; i < slots.Count; i++)
+        {
+            if (Occupied(slots[i]))
+            {
+                continue;
+            }
+
+            var promoted = TakeParkedForSlot(i, all) ?? TakeParked(all);
+            if (promoted == null)
+            {
+                continue;
+            }
+
+            slots[i] = promoted;
+            live[promoted.Handle] = promoted;
+            promotedWindows.Add(promoted);
+            changed = true;
+        }
 
         foreach (var newcomer in newcomers)
         {
@@ -727,29 +759,9 @@ public sealed class ZoneSession : IDisposable
 
             var victimIndex = slots.FindIndex(s => s.Handle == victim.Handle);
             slots[victimIndex] = newcomer;
-            AddParked(victim);
+            AddParked(victim, victimIndex);
             evicted.Add(victim);
             queueChanged = true;
-            changed = true;
-        }
-
-        // 关闭/最小化空出的槽位：按队列顺序补位，队列为空就留空。
-        for (var i = 0; i < slots.Count && _parked.Count > 0; i++)
-        {
-            if (Occupied(slots[i]))
-            {
-                continue;
-            }
-
-            var promoted = TakeParked(all);
-            if (promoted == null)
-            {
-                break;
-            }
-
-            slots[i] = promoted;
-            live[promoted.Handle] = promoted;
-            promotedWindows.Add(promoted);
             changed = true;
         }
 
@@ -795,14 +807,72 @@ public sealed class ZoneSession : IDisposable
         }
     }
 
-    private void AddParked(WindowInfo window)
+    private void EnsureSlotQueues(int count)
+    {
+        while (_slotQueues.Count < count)
+        {
+            _slotQueues.Add(new List<WindowInfo>());
+        }
+
+        while (_slotQueues.Count > count)
+        {
+            _slotQueues.RemoveAt(_slotQueues.Count - 1);
+        }
+    }
+
+    private void AddParked(WindowInfo window, int? slotIndex = null)
     {
         if (_parkedHandles.Add(window.Handle))
         {
             _parked.Add(window);
         }
 
+        if (slotIndex is { } index)
+        {
+            EnsureSlotQueues(index + 1);
+            var alreadyQueued = _slotQueues.Any(q => q.Any(w => w.Handle == window.Handle));
+            if (!alreadyQueued)
+            {
+                _slotQueues[index].Add(window);
+            }
+        }
+
         _windowHandles.Remove(window.Handle);
+    }
+
+    private void RemoveParked(WindowInfo window)
+    {
+        _parked.RemoveAll(w => w.Handle == window.Handle);
+        _parkedHandles.Remove(window.Handle);
+        foreach (var queue in _slotQueues)
+        {
+            queue.RemoveAll(w => w.Handle == window.Handle);
+        }
+    }
+
+    private WindowInfo? TakeParkedForSlot(int slotIndex, IReadOnlyList<WindowInfo> all)
+    {
+        if (slotIndex < 0 || slotIndex >= _slotQueues.Count)
+        {
+            return null;
+        }
+
+        var queue = _slotQueues[slotIndex];
+        while (queue.Count > 0)
+        {
+            var window = queue[0];
+            queue.RemoveAt(0);
+            _parked.RemoveAll(w => w.Handle == window.Handle);
+            _parkedHandles.Remove(window.Handle);
+
+            var current = UsableParked(window, all);
+            if (current != null)
+            {
+                return current;
+            }
+        }
+
+        return null;
     }
 
     private WindowInfo? TakeParked(IReadOnlyList<WindowInfo> all)
@@ -810,22 +880,30 @@ public sealed class ZoneSession : IDisposable
         while (_parked.Count > 0)
         {
             var window = _parked[0];
-            _parked.RemoveAt(0);
-            _parkedHandles.Remove(window.Handle);
+            RemoveParked(window);
 
-            var current = all.FirstOrDefault(w => w.Handle == window.Handle);
-            if (current == null ||
-                current.CannotMove ||
-                current.Monitor != Monitor ||
-                NativeMethods.IsIconic(window.Handle))
+            var current = UsableParked(window, all);
+            if (current != null)
             {
-                continue;
+                return current;
             }
-
-            return current;
         }
 
         return null;
+    }
+
+    private WindowInfo? UsableParked(WindowInfo window, IReadOnlyList<WindowInfo> all)
+    {
+        var current = all.FirstOrDefault(w => w.Handle == window.Handle);
+        if (current == null ||
+            current.CannotMove ||
+            current.Monitor != Monitor ||
+            NativeMethods.IsIconic(window.Handle))
+        {
+            return null;
+        }
+
+        return current;
     }
 
     /// <summary>
@@ -858,16 +936,38 @@ public sealed class ZoneSession : IDisposable
                 continue;
             }
 
-            _parkedHandles.Remove(_parked[i].Handle);
-            _parked.RemoveAt(i);
+            RemoveParked(_parked[i]);
+        }
+
+        if (_fixedSlots)
+        {
+            EnsureSlotQueues(ordered.Count);
         }
 
         var candidate = workspace.Clone();
         WindowInfo? promoted = null;
         WindowInfo? parkedVictim = null;
         var queueIndex = -1;
+        var fromSlotQueue = false;
 
-        if (_parked.Count > 0)
+        if (_fixedSlots && _slotQueues.Count > 0 && _slotQueues[0].Count > 0)
+        {
+            // 主槽自己的队列：队首/队尾窗口换到主槽，原主槽窗口进入该队列尾。
+            var slotQueue = _slotQueues[0];
+            promoted = backward ? slotQueue[^1] : slotQueue[0];
+            parkedVictim = ordered[0];
+            ordered[0] = promoted;
+            fromSlotQueue = true;
+
+            if (!candidate.ReassignWindows(ordered) || !candidate.TryFitToMinimumSizes())
+            {
+                StatusRequested?.Invoke(
+                    Loc.F($"分区模式：队列窗口「{promoted.Title}」最小尺寸放不下，未轮换"),
+                    ZoneStatusLevel.Warn);
+                return false;
+            }
+        }
+        else if (!_fixedSlots && _parked.Count > 0)
         {
             queueIndex = backward ? _parked.Count - 1 : 0;
             promoted = _parked[queueIndex];
@@ -914,11 +1014,15 @@ public sealed class ZoneSession : IDisposable
 
         if (promoted != null && parkedVictim != null)
         {
-            _parked.RemoveAt(queueIndex);
-            _parkedHandles.Remove(promoted.Handle);
-            if (_parkedHandles.Add(parkedVictim.Handle))
+            RemoveParked(promoted);
+
+            if (fromSlotQueue)
             {
-                _parked.Add(parkedVictim);
+                AddParked(parkedVictim, 0);
+            }
+            else
+            {
+                AddParked(parkedVictim);
             }
 
             _windowHandles.Remove(parkedVictim.Handle);
@@ -2331,8 +2435,12 @@ public sealed class ZoneSession : IDisposable
             var zOrder = windows.ToList();
 
             // 有槽位空出来时，从右下角队列补位；补位窗口重新进入正常槽位规划。
-            PromoteParkedWindows(windows, all);
-            zOrder = windows.ToList();
+            // 固定 N 格由 SyncFixedSlots 按“每个槽位自己的队列”补位，不能先走全局队列。
+            if (!_fixedSlots)
+            {
+                PromoteParkedWindows(windows, all);
+                zOrder = windows.ToList();
+            }
 
             // 恢复的窗口可能在另一台显示器上：当前工作区不跨屏，不能静默丢掉。
             // 白名单窗口本来就不参与，不算跨屏候选。
