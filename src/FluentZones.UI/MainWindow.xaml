@@ -126,6 +126,37 @@
                             </Grid>
                         </Border>
 
+                        <!-- 最小可用窗口 -->
+                        <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="最小可用窗口" />
+                                    <TextBlock Text="分区时窗口不会小于这个宽高；放不下时按槽位策略踢出或提示"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                            VerticalAlignment="Center">
+                                    <NumberBox x:Name="MinWindowWidthBox" Header="宽"
+                                               Width="100" Minimum="120" Maximum="800"
+                                               SmallChange="10" LargeChange="50"
+                                               SpinButtonPlacementMode="Inline"
+                                               ValidationMode="InvalidInputOverwritten"
+                                               ValueChanged="MinWindowSize_ValueChanged" />
+                                    <NumberBox x:Name="MinWindowHeightBox" Header="高"
+                                               Width="100" Minimum="90" Maximum="600"
+                                               SmallChange="10" LargeChange="50"
+                                               SpinButtonPlacementMode="Inline"
+                                               ValidationMode="InvalidInputOverwritten"
+                                               ValueChanged="MinWindowSize_ValueChanged" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
                         <!-- 作用范围 -->
                         <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
                             <Grid ColumnSpacing="16">

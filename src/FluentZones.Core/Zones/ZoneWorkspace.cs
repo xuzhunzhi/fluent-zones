@@ -254,13 +254,24 @@ public sealed class ZoneWorkspace
     public const int AbsoluteMinWidth = 120;
     public const int AbsoluteMinHeight = 90;
 
-    /// <summary>窗口声明的最小宽度，最低不低于 <see cref="AbsoluteMinWidth"/>。</summary>
-    public static int DeclaredMinWidth(WindowInfo window) =>
-        Math.Max(window.MinWidth, AbsoluteMinWidth);
+    /// <summary>全局“最小可用窗口”下限，由设置页写入；分区和一次性布局共用。</summary>
+    public static int MinimumSlotWidth { get; private set; } = 200;
 
-    /// <summary>窗口声明的最小高度，最低不低于 <see cref="AbsoluteMinHeight"/>。</summary>
+    public static int MinimumSlotHeight { get; private set; } = 150;
+
+    public static void SetMinimumSlotSize(int width, int height)
+    {
+        MinimumSlotWidth = Math.Clamp(width, AbsoluteMinWidth, 2000);
+        MinimumSlotHeight = Math.Clamp(height, AbsoluteMinHeight, 2000);
+    }
+
+    /// <summary>窗口声明的最小宽度，最低不低于全局最小可用宽度。</summary>
+    public static int DeclaredMinWidth(WindowInfo window) =>
+        Math.Max(Math.Max(window.MinWidth, AbsoluteMinWidth), MinimumSlotWidth);
+
+    /// <summary>窗口声明的最小高度，最低不低于全局最小可用高度。</summary>
     public static int DeclaredMinHeight(WindowInfo window) =>
-        Math.Max(window.MinHeight, AbsoluteMinHeight);
+        Math.Max(Math.Max(window.MinHeight, AbsoluteMinHeight), MinimumSlotHeight);
 
     /// <summary>
     /// 左右并排的多行规划：每行最多 <paramref name="perRowLimit"/> 个（0 = 不设上限），
@@ -294,7 +305,7 @@ public sealed class ZoneWorkspace
         }
 
         var rowNodes = rows.Select(row => BuildColumnRow(row, area.Width, gap, floors.Width)).ToList();
-        var rowMins = rows.Select(row => row.Max(w => w.MinHeight)).ToList();
+        var rowMins = rows.Select(row => row.Max(w => DeclaredMinHeight(w))).ToList();
         var rowSizes = Allocate(area.Height, gap, rowMins, floors.Height)
                        ?? Allocate(area.Height, gap, rowMins, AbsoluteMinHeight);
         var root = rowSizes != null
@@ -308,7 +319,7 @@ public sealed class ZoneWorkspace
     private static int PerRow(
         IReadOnlyList<WindowInfo> windows, int areaWidth, int gap, int floorWidth, int perRowLimit)
     {
-        var capacity = MaxPerCount(windows.Select(w => w.MinWidth).ToList(), areaWidth, gap, floorWidth);
+        var capacity = MaxPerCount(windows.Select(w => DeclaredMinWidth(w)).ToList(), areaWidth, gap, floorWidth);
         var limit = perRowLimit > 0 ? Math.Min(perRowLimit, windows.Count) : windows.Count;
         return Math.Max(1, Math.Min(limit, capacity));
     }
@@ -323,7 +334,7 @@ public sealed class ZoneWorkspace
             return leaves[0];
         }
 
-        var mins = row.Select(w => w.MinWidth).ToList();
+        var mins = row.Select(w => DeclaredMinWidth(w)).ToList();
         var sizes = Allocate(areaWidth, gap, mins, floorWidth)
                     ?? Allocate(areaWidth, gap, mins, AbsoluteMinWidth);
         return sizes != null

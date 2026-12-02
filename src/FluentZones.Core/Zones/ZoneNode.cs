@@ -25,7 +25,7 @@ public sealed class ZoneNode
     {
         if (Window != null)
         {
-            return (Math.Max(Window.MinWidth, 120), Math.Max(Window.MinHeight, 90));
+            return (ZoneWorkspace.DeclaredMinWidth(Window), ZoneWorkspace.DeclaredMinHeight(Window));
         }
 
         var a = First!.MinimumSize(gap);

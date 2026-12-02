@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window
     private bool _syncingMaterial;
     private bool _syncingTheme;
     private bool _syncingLanguage;
+    private bool _syncingMinWindow;
     private string? _entryWhitelistNotice;
     private TrayIcon? _tray;
 
@@ -83,6 +84,7 @@ public sealed partial class MainWindow : Window
 
         _settings = SettingsStore.Load();
         Loc.Set(_settings.Language);
+        ZoneWorkspace.SetMinimumSlotSize(_settings.MinWindowWidth, _settings.MinWindowHeight);
         WindowRuleStore.SetRules(_settings.WindowRules);
 
         // 工作区状态机在 Core：这里只注入「枚举窗口 / 量可用区域 / 取间隙 / 每行列数 / 回 UI 线程」
@@ -1168,6 +1170,7 @@ public sealed partial class MainWindow : Window
     {
         GapSlider.Value = Math.Clamp(_settings.Gap, 0, 40);
         GapValueText.Text = $"{(int)Math.Round(GapSlider.Value)} px";
+        SyncMinWindowBoxes();
         ScopeCombo.SelectedIndex = _settings.Scope == LayoutScope.AllMonitors ? 1 : 0;
 
         var startupEnabled = _settings.StartWithWindows || StartupRegistration.IsEnabled();
@@ -1262,6 +1265,57 @@ public sealed partial class MainWindow : Window
         {
             SettingsVersionText.Text = text;
         }
+    }
+
+    private void SyncMinWindowBoxes()
+    {
+        if (MinWindowWidthBox == null || MinWindowHeightBox == null)
+        {
+            return;
+        }
+
+        _syncingMinWindow = true;
+        try
+        {
+            MinWindowWidthBox.Value = _settings.MinWindowWidth;
+            MinWindowHeightBox.Value = _settings.MinWindowHeight;
+        }
+        finally
+        {
+            _syncingMinWindow = false;
+        }
+    }
+
+    private void MinWindowSize_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_initializing || _syncingMinWindow)
+        {
+            return;
+        }
+
+        var width = double.IsNaN(MinWindowWidthBox.Value)
+            ? _settings.MinWindowWidth
+            : (int)Math.Round(MinWindowWidthBox.Value);
+        var height = double.IsNaN(MinWindowHeightBox.Value)
+            ? _settings.MinWindowHeight
+            : (int)Math.Round(MinWindowHeightBox.Value);
+
+        _settings.MinWindowWidth = Math.Clamp(
+            width, AppSettings.MinWindowWidthMin, AppSettings.MinWindowWidthMax);
+        _settings.MinWindowHeight = Math.Clamp(
+            height, AppSettings.MinWindowHeightMin, AppSettings.MinWindowHeightMax);
+        SyncMinWindowBoxes();
+        SettingsStore.Save(_settings);
+        ZoneWorkspace.SetMinimumSlotSize(_settings.MinWindowWidth, _settings.MinWindowHeight);
+
+        if (_zones.IsActive)
+        {
+            _zones.Refresh();
+        }
+
+        UpdateStatus(
+            $"最小可用窗口：{_settings.MinWindowWidth} × {_settings.MinWindowHeight} px",
+            StatusLevel.Info);
     }
 
     private void GapSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)

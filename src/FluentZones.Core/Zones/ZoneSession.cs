@@ -51,6 +51,10 @@ public sealed class ZoneSession : IDisposable
     // 被最小尺寸卡住、不再参与 realign 的窗口：避免反复“清锁定→重排→再锁定”导致占位窗闪烁。
     private readonly HashSet<IntPtr> _pinnedByMin = new();
 
+    // 被踢出工作区、层叠在右下角的窗口；只保留在工作区队列里，不参与槽位。
+    private readonly List<WindowInfo> _parked = new();
+    private readonly HashSet<IntPtr> _parkedHandles = new();
+
     // 被用户拖到其它显示器的窗口：拖回来时允许重新入槽。
     private readonly HashSet<IntPtr> _detached = new();
     private readonly HashSet<IntPtr> _resumeMaxQueued = new();
@@ -184,6 +188,8 @@ public sealed class ZoneSession : IDisposable
         _maximized.Clear();
         _minimized.RemoveWhere(h => !NativeMethods.IsWindow(h) || !NativeMethods.IsIconic(h));
         _pinnedByMin.Clear();
+        _parked.Clear();
+        _parkedHandles.Clear();
 
         windows = await FilterUnresizableAsync(windows, monitor);
 
@@ -403,6 +409,8 @@ public sealed class ZoneSession : IDisposable
         _resumeMaxQueued.Clear();
         _nativeMoveHandled.Clear();
         _pinnedByMin.Clear();
+        _parked.Clear();
+        _parkedHandles.Clear();
         _minimizeSyncQueued = false;
         _snappingBack = false;
         RestoreWhitelistTopmost();
@@ -523,6 +531,103 @@ public sealed class ZoneSession : IDisposable
         _pendingShow.RemoveWhere(h => _windowHandles.Contains(h));
         _detached.RemoveWhere(h => _windowHandles.Contains(h));
         _minimized.RemoveWhere(h => _windowHandles.Contains(h) && !NativeMethods.IsIconic(h));
+    }
+
+    /// <summary>
+    /// 槽位空出来时按队列顺序补位；已经被关闭/最小化/移到其它显示器的队列窗口直接丢掉。
+    /// </summary>
+    private void PromoteParkedWindows(List<WindowInfo> windows, IReadOnlyList<WindowInfo> all)
+    {
+        if (_parked.Count == 0)
+        {
+            return;
+        }
+
+        var missing = _windowHandles.Count - windows.Count;
+        for (var i = 0; i < _parked.Count && missing > 0;)
+        {
+            var handle = _parked[i].Handle;
+            var current = all.FirstOrDefault(w => w.Handle == handle);
+            if (current == null ||
+                current.CannotMove ||
+                current.Monitor != Monitor ||
+                NativeMethods.IsIconic(handle))
+            {
+                _parked.RemoveAt(i);
+                _parkedHandles.Remove(handle);
+                continue;
+            }
+
+            _parked.RemoveAt(i);
+            _parkedHandles.Remove(handle);
+            windows.Add(current);
+            missing--;
+        }
+    }
+
+    /// <summary>
+    /// 把放不下的窗口层叠到工作区右下角并加入队列；不最小化，保持可见。
+    /// </summary>
+    private void ParkWindows(IReadOnlyList<WindowInfo> windows)
+    {
+        if (windows.Count == 0)
+        {
+            return;
+        }
+
+        var added = 0;
+        foreach (var window in windows)
+        {
+            if (!_parkedHandles.Add(window.Handle))
+            {
+                continue;
+            }
+
+            _parked.Add(window);
+            _windowHandles.Remove(window.Handle);
+            added++;
+        }
+
+        if (added == 0)
+        {
+            return;
+        }
+
+        var area = Workspace?.Area ?? _getArea(Monitor);
+        var placements = BuildParkedPlacements(area);
+        foreach (var window in _parked)
+        {
+            WindowOps.ResetBorderColor(window.Handle);
+        }
+
+        PlaceRequested?.Invoke(placements);
+        StatusRequested?.Invoke(
+            Loc.F($"分区模式：已把 {added} 个窗口移到右下角队列"), ZoneStatusLevel.Info);
+    }
+
+    private List<ZonePlacement> BuildParkedPlacements(WindowRect area)
+    {
+        var placements = new List<ZonePlacement>(_parked.Count);
+        if (_parked.Count == 0)
+        {
+            return placements;
+        }
+
+        var minWidth = _parked.Max(w => ZoneWorkspace.DeclaredMinWidth(w));
+        var minHeight = _parked.Max(w => ZoneWorkspace.DeclaredMinHeight(w));
+        var width = Math.Clamp(Math.Max(area.Width * 2 / 5, minWidth), 1, area.Width);
+        var height = Math.Clamp(Math.Max(area.Height * 2 / 5, minHeight), 1, area.Height);
+        const int step = 28;
+
+        for (var i = 0; i < _parked.Count; i++)
+        {
+            var left = Math.Max(area.Left, area.Right - width - i * step);
+            var top = Math.Max(area.Top, area.Bottom - height - i * step);
+            placements.Add(new ZonePlacement(
+                _parked[i], new WindowRect(left, top, width, height)));
+        }
+
+        return placements;
     }
 
     // ---------------- 白名单 ----------------
@@ -1817,14 +1922,20 @@ public sealed class ZoneSession : IDisposable
             var windows = LayoutService.ZoneWindowsOnMonitor(all, Monitor)
                 .Where(w => !Whitelisted(w))
                 .Where(w => !_declinedNewcomers.Contains(w.Handle))
+                .Where(w => !_parkedHandles.Contains(w.Handle))
                 .ToList();
             var zOrder = windows.ToList();
+
+            // 有槽位空出来时，从右下角队列补位；补位窗口重新进入正常槽位规划。
+            PromoteParkedWindows(windows, all);
+            zOrder = windows.ToList();
 
             // 恢复的窗口可能在另一台显示器上：当前工作区不跨屏，不能静默丢掉。
             // 白名单窗口本来就不参与，不算跨屏候选。
             var otherMonitor = all
                 .Where(w => !w.CannotMove && w.Monitor != Monitor &&
                             !_windowHandles.Contains(w.Handle) &&
+                            !_parkedHandles.Contains(w.Handle) &&
                             !_declinedNewcomers.Contains(w.Handle) && !Whitelisted(w))
                 .ToList();
             if (otherMonitor.Count > 0)
@@ -2007,11 +2118,14 @@ public sealed class ZoneSession : IDisposable
                     return;
                 }
 
-                // 放不下：从**原始 Z 序**最底层开始找「最小化几个才能排下」，
-                // 最久没用的旧窗口优先；新窗口永远不进入 victims，拒绝后下次仍按 newcomer 处理。
+                // 放不下：从**原始 Z 序**最底层开始找“踢出几个才能排下”，
+                // 最久没用的旧窗口优先；新窗口永远不进入 victims。
+                // v0.2 动态分配：victims 不最小化，层叠到右下角并进入队列。
                 var removable = PickOverflowVictims(zOrder, candidates, newcomers);
 
                 List<WindowInfo>? victims = null;
+                List<WindowInfo>? selected = null;
+                ZoneWorkspace? fitted = null;
                 for (var k = 1; k <= removable.Count; k++)
                 {
                     var drop = removable.Take(k).ToList();
@@ -2023,61 +2137,34 @@ public sealed class ZoneSession : IDisposable
 
                     var attempt = CreateWorkspace(
                         Kind, subset, area, gap, allowMainSwap: false).Workspace;
+                    PreserveRatios(attempt, subset.Count);
                     attempt.FitToMinimumSizes();
                     if (ZoneFits(attempt))
                     {
                         victims = drop;
+                        selected = subset;
+                        fitted = attempt;
                         break;
                     }
                 }
 
-                if (victims == null)
+                if (fitted == null || victims == null || selected == null)
                 {
                     StatusRequested?.Invoke(
                         Loc.T("分区模式：新窗口最小尺寸比工作区还大，无法加入"), ZoneStatusLevel.Warn);
                     return;
                 }
 
-                if (generation != _sessionGeneration || Workspace == null)
-                {
-                    return;
-                }
-
-                var prompted = OverflowRequested != null;
-                var accepted = prompted &&
-                               await OverflowRequested!(victims.Count, newcomers);
-
-                // 等待期间用户退出/重新进入：放弃这次加入，不要复活旧工作区
-                if (generation != _sessionGeneration || Workspace == null)
-                {
-                    return;
-                }
-
-                if (!accepted)
-                {
-                    if (prompted)
-                    {
-                        // 用户明确“先不加入”：本会话内记住这些窗口，不再作为 newcomer 重试/弹窗。
-                        // 窗口 DESTROY 或重新 SHOW 时移除，允许以后再次询问。
-                        foreach (var newcomer in newcomers)
-                        {
-                            _declinedNewcomers.Add(newcomer.Handle);
-                        }
-
-                        _pendingShow.ExceptWith(newcomers.Select(w => w.Handle));
-                    }
-
-                    StatusRequested?.Invoke(
-                        Loc.T("分区模式：新窗口未加入（工作区放不下）"), ZoneStatusLevel.Warn);
-                    return;
-                }
-
-                foreach (var victim in victims)
-                {
-                    WindowOps.Minimize(victim.Handle);
-                }
-
-                candidates = candidates.Where(w => !victims.Contains(w)).ToList();
+                ParkWindows(victims);
+                Workspace = fitted;
+                _pinnedByMin.Clear();
+                _dragHook?.Refresh(fitted);
+                Apply(fitted);
+                UpdateWindowHandles(selected);
+                StatusRequested?.Invoke(
+                    Loc.F($"分区模式（{LayoutNames.Display(Kind)}）：新窗口已加入，{victims.Count} 个窗口进入右下角队列"),
+                    ZoneStatusLevel.Info);
+                return;
             }
         }
         catch (Exception ex)

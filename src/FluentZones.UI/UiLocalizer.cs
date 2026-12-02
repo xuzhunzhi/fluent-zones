@@ -79,6 +79,10 @@ internal static class UiLocalizer
                 }
 
                 break;
+
+            case NumberBox numberBox when numberBox.Header is string numberHeader:
+                numberBox.Header = Loc.T(numberHeader);
+                break;
         }
 
         if (node is Expander { Header: string header })

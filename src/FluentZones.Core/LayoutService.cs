@@ -200,7 +200,7 @@ public sealed class LayoutService
                 log.Add($"  victim \"{victim.Title}\"");
             }
 
-            var limits = movable.ToDictionary(w => w.Handle, w => new SizeLimits(w.MinWidth, w.MinHeight));
+            var limits = movable.ToDictionary(w => w.Handle, w => new SizeLimits(ZoneWorkspace.DeclaredMinWidth(w), ZoneWorkspace.DeclaredMinHeight(w)));
             var groups = GroupByMonitor(participants);
             var notes = new List<string>();
             var unfit = new List<WindowInfo>();
@@ -318,7 +318,7 @@ public sealed class LayoutService
         }
 
         var gap = Math.Clamp(options.Gap, 0, 200);
-        var limits = scoped.ToDictionary(w => w.Handle, w => new SizeLimits(w.MinWidth, w.MinHeight));
+        var limits = scoped.ToDictionary(w => w.Handle, w => new SizeLimits(ZoneWorkspace.DeclaredMinWidth(w), ZoneWorkspace.DeclaredMinHeight(w)));
         var notes = new List<string>();
         var plan = BuildPlan(
             kind, GroupByMonitor(scoped.ToList()), gap, limits, notes, options.ColumnsLimit,
@@ -365,7 +365,7 @@ public sealed class LayoutService
             return (new List<WindowRect>(), string.Empty);
         }
 
-        var limits = windows.ToDictionary(w => w.Handle, w => new SizeLimits(w.MinWidth, w.MinHeight));
+        var limits = windows.ToDictionary(w => w.Handle, w => new SizeLimits(ZoneWorkspace.DeclaredMinWidth(w), ZoneWorkspace.DeclaredMinHeight(w)));
         var ordered = PutForegroundFirst(windows.ToList());
         var notes = new List<string>();
         var plan = BuildPlan(

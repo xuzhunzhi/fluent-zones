@@ -106,7 +106,20 @@ public sealed class AppSettings
     public const int ColumnsLimitMin = 3;
     public const int ColumnsLimitMax = 4;
 
+    /// <summary>窗口在分区里的最小可用宽度/高度（"最小可用窗口"）。</summary>
+    public const int MinWindowWidthDefault = 200;
+    public const int MinWindowWidthMin = 120;
+    public const int MinWindowWidthMax = 800;
+    public const int MinWindowHeightDefault = 150;
+    public const int MinWindowHeightMin = 90;
+    public const int MinWindowHeightMax = 600;
+
     public int Gap { get; set; }
+
+    /// <summary>分区时窗口的最小可用宽度/高度；放不下时走踢出/提示。</summary>
+    public int MinWindowWidth { get; set; } = MinWindowWidthDefault;
+
+    public int MinWindowHeight { get; set; } = MinWindowHeightDefault;
 
     public LayoutScope Scope { get; set; } = LayoutScope.CursorMonitor;
 
@@ -175,6 +188,8 @@ public sealed class AppSettings
     public static AppSettings CreateDefault() => new()
     {
         Gap = 6,
+        MinWindowWidth = MinWindowWidthDefault,
+        MinWindowHeight = MinWindowHeightDefault,
         Scope = LayoutScope.CursorMonitor,
         StartWithWindows = false,
         ConfirmSwapOnFit = true,
@@ -232,6 +247,10 @@ public static class SettingsStore
                 {
                     // 间隙统一由设置提供，下限 6（一次性布局与工作区共用）
                     settings.Gap = Math.Clamp(settings.Gap, 6, 40);
+                    settings.MinWindowWidth = Math.Clamp(
+                        settings.MinWindowWidth, AppSettings.MinWindowWidthMin, AppSettings.MinWindowWidthMax);
+                    settings.MinWindowHeight = Math.Clamp(
+                        settings.MinWindowHeight, AppSettings.MinWindowHeightMin, AppSettings.MinWindowHeightMax);
                     settings.ZoneWhitelist ??= new List<string>();
                 settings.WindowRules ??= new List<WindowRule>();
 
