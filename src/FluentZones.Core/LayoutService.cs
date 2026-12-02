@@ -934,8 +934,8 @@ public sealed class LayoutService
             return result;
         }
 
-        var width = Math.Clamp(area.Width * 3 / 4, 240, area.Width);
-        var height = Math.Clamp(area.Height * 3 / 4, 180, area.Height);
+        var width = Math.Clamp((int)Math.Round(area.Width * ZoneWorkspace.CascadeSizeRatio), 240, area.Width);
+        var height = Math.Clamp((int)Math.Round(area.Height * ZoneWorkspace.CascadeSizeRatio), 180, area.Height);
 
         var availX = area.Width - width;
         var availY = area.Height - height;

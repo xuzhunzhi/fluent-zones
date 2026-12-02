@@ -480,6 +480,18 @@ public sealed class ZoneSession : IDisposable
         _ = SyncAsync();
     }
 
+    /// <summary>布局参数变化（例如层叠比例）后按当前工作区立即重排。</summary>
+    public void Reapply()
+    {
+        if (Workspace == null)
+        {
+            return;
+        }
+
+        _dragHook?.Refresh(Workspace);
+        Apply(Workspace);
+    }
+
     public void Dispose()
     {
         Close(notifyStatus: false);

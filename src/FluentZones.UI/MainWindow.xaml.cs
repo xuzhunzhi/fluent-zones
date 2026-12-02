@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
         _settings = SettingsStore.Load();
         Loc.Set(_settings.Language);
         ZoneWorkspace.SetMinimumSlotSize(_settings.MinWindowWidth, _settings.MinWindowHeight);
+        ZoneWorkspace.SetCascadeSizeRatio(_settings.CascadeSizeRatio);
         WindowRuleStore.SetRules(_settings.WindowRules);
 
         // 工作区状态机在 Core：这里只注入「枚举窗口 / 量可用区域 / 取间隙 / 每行列数 / 回 UI 线程」
@@ -1174,6 +1175,9 @@ public sealed partial class MainWindow : Window
         GapSlider.Value = Math.Clamp(_settings.Gap, 0, 40);
         GapValueText.Text = $"{(int)Math.Round(GapSlider.Value)} px";
         SyncMinWindowBoxes();
+        CascadeRatioSlider.Value = Math.Clamp(
+            Math.Round(_settings.CascadeSizeRatio * 100), 50, 95);
+        CascadeRatioText.Text = $"{(int)Math.Round(CascadeRatioSlider.Value)} %";
         ScopeCombo.SelectedIndex = _settings.Scope == LayoutScope.AllMonitors ? 1 : 0;
 
         var startupEnabled = _settings.StartWithWindows || StartupRegistration.IsEnabled();
@@ -1348,6 +1352,33 @@ public sealed partial class MainWindow : Window
 
         _settings.Gap = (int)Math.Round(e.NewValue);
         SettingsStore.Save(_settings);
+    }
+
+    private void CascadeRatioSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (CascadeRatioText != null)
+        {
+            CascadeRatioText.Text = $"{(int)Math.Round(e.NewValue)} %";
+        }
+
+        if (_initializing)
+        {
+            return;
+        }
+
+        _settings.CascadeSizeRatio = Math.Clamp(
+            e.NewValue / 100.0, AppSettings.CascadeRatioMin, AppSettings.CascadeRatioMax);
+        SettingsStore.Save(_settings);
+        ZoneWorkspace.SetCascadeSizeRatio(_settings.CascadeSizeRatio);
+
+        if (_zones.IsActive)
+        {
+            _zones.Reapply();
+        }
+
+        UpdateStatus(
+            Loc.F($"层叠窗口比例：{(int)Math.Round(_settings.CascadeSizeRatio * 100)} %"),
+            StatusLevel.Info);
     }
 
     private void ScopeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

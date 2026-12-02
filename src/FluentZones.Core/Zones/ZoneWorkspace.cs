@@ -268,6 +268,12 @@ public sealed class ZoneWorkspace
 
     public static int MinimumSlotHeight { get; private set; } = 150;
 
+    /// <summary>层叠窗口占工作区的比例，由设置页写入；一次性层叠与分区层叠共用。</summary>
+    public static double CascadeSizeRatio { get; private set; } = 0.75;
+
+    public static void SetCascadeSizeRatio(double ratio) =>
+        CascadeSizeRatio = Math.Clamp(ratio, 0.5, 0.95);
+
     public static void SetMinimumSlotSize(int width, int height)
     {
         MinimumSlotWidth = Math.Clamp(width, AbsoluteMinWidth, 2000);
@@ -862,8 +868,8 @@ public sealed class ZoneWorkspace
             return;
         }
 
-        var width = (int)Math.Round(Area.Width * 0.75);
-        var height = (int)Math.Round(Area.Height * 0.75);
+        var width = (int)Math.Round(Area.Width * CascadeSizeRatio);
+        var height = (int)Math.Round(Area.Height * CascadeSizeRatio);
         foreach (var window in windows)
         {
             width = Math.Max(width, DeclaredMinWidth(window));

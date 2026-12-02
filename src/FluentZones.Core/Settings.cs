@@ -127,12 +127,20 @@ public sealed class AppSettings
     public const int MinWindowHeightMin = 90;
     public const int MinWindowHeightMax = 600;
 
+    /// <summary>层叠窗口占工作区的比例（0.5–0.95，默认 0.75）。</summary>
+    public const double CascadeRatioDefault = 0.75;
+    public const double CascadeRatioMin = 0.5;
+    public const double CascadeRatioMax = 0.95;
+
     public int Gap { get; set; }
 
     /// <summary>分区时窗口的最小可用宽度/高度；放不下时走踢出/提示。</summary>
     public int MinWindowWidth { get; set; } = MinWindowWidthDefault;
 
     public int MinWindowHeight { get; set; } = MinWindowHeightDefault;
+
+    /// <summary>层叠窗口占工作区的比例；一次性层叠与分区层叠共用。</summary>
+    public double CascadeSizeRatio { get; set; } = CascadeRatioDefault;
 
     public LayoutScope Scope { get; set; } = LayoutScope.CursorMonitor;
 
@@ -206,6 +214,7 @@ public sealed class AppSettings
         Gap = 6,
         MinWindowWidth = MinWindowWidthDefault,
         MinWindowHeight = MinWindowHeightDefault,
+        CascadeSizeRatio = CascadeRatioDefault,
         Scope = LayoutScope.CursorMonitor,
         StartWithWindows = false,
         ConfirmSwapOnFit = true,
@@ -270,6 +279,8 @@ public static class SettingsStore
                         settings.MinWindowWidth, AppSettings.MinWindowWidthMin, AppSettings.MinWindowWidthMax);
                     settings.MinWindowHeight = Math.Clamp(
                         settings.MinWindowHeight, AppSettings.MinWindowHeightMin, AppSettings.MinWindowHeightMax);
+                    settings.CascadeSizeRatio = Math.Clamp(
+                        settings.CascadeSizeRatio, AppSettings.CascadeRatioMin, AppSettings.CascadeRatioMax);
                     settings.ZoneWhitelist ??= new List<string>();
                 settings.WindowRules ??= new List<WindowRule>();
                     settings.Hotkeys ??= new List<HotkeySetting>();

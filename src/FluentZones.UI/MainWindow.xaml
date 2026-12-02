@@ -157,6 +157,29 @@
                             </Grid>
                         </Border>
 
+                        <!-- 层叠窗口比例 -->
+                        <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="层叠窗口比例" />
+                                    <TextBlock Text="层叠时每个窗口占工作区的比例；一次性层叠也使用这个值"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <Slider x:Name="CascadeRatioSlider" Grid.Column="1" Minimum="50" Maximum="95"
+                                        StepFrequency="1" VerticalAlignment="Center"
+                                        ValueChanged="CascadeRatioSlider_ValueChanged" />
+                                <TextBlock x:Name="CascadeRatioText" Grid.Column="2" Text="75 %"
+                                           VerticalAlignment="Center" MinWidth="48"
+                                           Style="{StaticResource CaptionTextBlockStyle}" />
+                            </Grid>
+                        </Border>
+
                         <!-- 作用范围 -->
                         <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
                             <Grid ColumnSpacing="16">
