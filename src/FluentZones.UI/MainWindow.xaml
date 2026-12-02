@@ -203,6 +203,29 @@
                             </Grid>
                         </Border>
 
+                        <!-- 槽位策略 -->
+                        <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="槽位策略" />
+                                    <TextBlock Text="动态分配跟随窗口数；固定 N 格保持槽位数；每次询问在进入时选择"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ComboBox x:Name="SlotStrategyCombo" Grid.Column="1" MinWidth="170"
+                                          VerticalAlignment="Center"
+                                          SelectionChanged="SlotStrategyCombo_SelectionChanged">
+                                    <ComboBoxItem Content="动态分配" />
+                                    <ComboBoxItem Content="固定 N 格" />
+                                    <ComboBoxItem Content="每次询问" />
+                                </ComboBox>
+                            </Grid>
+                        </Border>
+
                         <!-- 交换窗口确认 -->
                         <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
                             <Grid ColumnSpacing="16">

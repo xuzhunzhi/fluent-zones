@@ -55,6 +55,10 @@ public sealed class ZoneSession : IDisposable
     private readonly List<WindowInfo> _parked = new();
     private readonly HashSet<IntPtr> _parkedHandles = new();
 
+    // 固定 N 格：槽位数在进入时确定，之后新窗口踢出旧窗口、空槽保留。
+    private bool _fixedSlots;
+    private int _slotCount;
+
     // 被用户拖到其它显示器的窗口：拖回来时允许重新入槽。
     private readonly HashSet<IntPtr> _detached = new();
     private readonly HashSet<IntPtr> _resumeMaxQueued = new();
@@ -105,6 +109,31 @@ public sealed class ZoneSession : IDisposable
 
     /// <summary>当前布局类型（进入时确定，切换布局时重建）。</summary>
     public LayoutKind Kind { get; private set; }
+
+    /// <summary>槽位策略：进入时按它决定动态分配还是固定 N 格。</summary>
+    public ZoneSlotStrategy SlotStrategy { get; set; } = ZoneSlotStrategy.Dynamic;
+
+    /// <summary>
+    /// 偏好为「每次询问」时，UI 弹窗选择本次策略；返回 null 表示取消进入。
+    /// 勾选「记住」由 UI 写回设置。
+    /// </summary>
+    public Func<Task<ZoneSlotStrategy?>>? SlotStrategyRequested { get; set; }
+
+    /// <summary>切换策略（偏好页修改后调用）；固定模式会以当前槽位数作为 N。</summary>
+    public void SetSlotStrategy(ZoneSlotStrategy strategy)
+    {
+        SlotStrategy = strategy;
+        if (Workspace == null)
+        {
+            return;
+        }
+
+        _fixedSlots = strategy == ZoneSlotStrategy.Fixed;
+        if (_fixedSlots)
+        {
+            _slotCount = Workspace.WindowsInOrder().Count;
+        }
+    }
 
     /// <summary>工作区所在显示器。</summary>
     public IntPtr Monitor { get; private set; }
@@ -177,7 +206,35 @@ public sealed class ZoneSession : IDisposable
     {
         _sessionGeneration++;
         var generation = _sessionGeneration;
+        var wasActive = IsActive;
         _whitelistIgnoredNotified = false;
+
+        // 槽位策略：偏好为「每次询问」时先问一次；取消则本次不进入。
+        var strategy = SlotStrategy;
+        if (strategy == ZoneSlotStrategy.Ask)
+        {
+            if (SlotStrategyRequested == null)
+            {
+                strategy = ZoneSlotStrategy.Dynamic;
+            }
+            else
+            {
+                var chosen = await SlotStrategyRequested();
+                if (generation != _sessionGeneration)
+                {
+                    return false;
+                }
+
+                if (chosen is not { } picked)
+                {
+                    return false;
+                }
+
+                strategy = picked;
+            }
+        }
+
+        _fixedSlots = strategy == ZoneSlotStrategy.Fixed;
 
         // 进入/切换布局是一次新的会话代次：之前“先不加入”的窗口要重新参与试算。
         _declinedNewcomers.Clear();
@@ -215,6 +272,11 @@ public sealed class ZoneSession : IDisposable
         {
             StatusRequested?.Invoke(Loc.T("分区模式：没有可参与分区的窗口"), ZoneStatusLevel.Warn);
             return false;
+        }
+
+        if (_fixedSlots && (!wasActive || _slotCount <= 0))
+        {
+            _slotCount = windows.Count;
         }
 
         var (workspace, swap) = CreateWorkspace(
@@ -341,6 +403,11 @@ public sealed class ZoneSession : IDisposable
         Kind = kind;
         Monitor = monitor;
         Workspace = workspace;
+        if (_fixedSlots)
+        {
+            _slotCount = workspace.WindowsInOrder().Count;
+        }
+
         _windowHandles.Clear();
         foreach (var window in windows)
         {
@@ -477,7 +544,10 @@ public sealed class ZoneSession : IDisposable
 
             // 最小化/最大化/被拖到其它显示器的窗口不参与摆放，也不画长宽比占位：
             // 最大化保留槽位，最小化和跨屏则等 Sync 重建工作区。
-            if (_minimized.Contains(handle) ||
+            // 固定 N 格里关闭的窗口会留下空槽（句柄失效），同样跳过。
+            if (handle == IntPtr.Zero ||
+                !NativeMethods.IsWindow(handle) ||
+                _minimized.Contains(handle) ||
                 _maximized.Contains(handle) ||
                 NativeMethods.IsIconic(handle) ||
                 !IsOnWorkspaceMonitor(handle))
@@ -563,6 +633,154 @@ public sealed class ZoneSession : IDisposable
             windows.Add(current);
             missing--;
         }
+    }
+
+    /// <summary>
+    /// 固定 N 格的一次同步：槽位树保持不变（比例也不动）。
+    /// 新窗口先填空槽，没有空槽就踢出该槽最久未激活的窗口（层叠到右下角队列）；
+    /// 关闭/最小化空出的槽位由队列补位，队列为空就留空。
+    /// </summary>
+    private void SyncFixedSlots(List<WindowInfo> windows, List<WindowInfo> zOrder, IReadOnlyList<WindowInfo> all)
+    {
+        var workspace = Workspace;
+        if (workspace == null)
+        {
+            return;
+        }
+
+        var slots = workspace.WindowsInOrder();
+        var live = windows.ToDictionary(w => w.Handle);
+        bool Occupied(WindowInfo slot) => live.ContainsKey(slot.Handle);
+        var changed = false;
+        var queueChanged = false;
+
+        var newcomers = zOrder
+            .Where(w => slots.All(s => s.Handle != w.Handle) && !_parkedHandles.Contains(w.Handle))
+            .ToList();
+
+        foreach (var newcomer in newcomers)
+        {
+            var empty = slots.FindIndex(s => !Occupied(s));
+            if (empty >= 0)
+            {
+                slots[empty] = newcomer;
+                changed = true;
+                continue;
+            }
+
+            // 没有空槽：从 Z 序最底层（最久未激活）的旧窗口里踢一个出去，新窗口占它的槽。
+            WindowInfo? victim = null;
+            for (var i = zOrder.Count - 1; i >= 0; i--)
+            {
+                var candidate = zOrder[i];
+                if (!_windowHandles.Contains(candidate.Handle) ||
+                    slots.All(s => s.Handle != candidate.Handle))
+                {
+                    continue;
+                }
+
+                victim = candidate;
+                break;
+            }
+
+            if (victim == null)
+            {
+                // 槽位里已经没有可踢的旧窗口：新窗口直接进右下角队列。
+                AddParked(newcomer);
+                queueChanged = true;
+                continue;
+            }
+
+            var victimIndex = slots.FindIndex(s => s.Handle == victim.Handle);
+            slots[victimIndex] = newcomer;
+            AddParked(victim);
+            queueChanged = true;
+            changed = true;
+        }
+
+        // 关闭/最小化空出的槽位：按队列顺序补位，队列为空就留空。
+        for (var i = 0; i < slots.Count && _parked.Count > 0; i++)
+        {
+            if (Occupied(slots[i]))
+            {
+                continue;
+            }
+
+            var promoted = TakeParked(all);
+            if (promoted == null)
+            {
+                break;
+            }
+
+            slots[i] = promoted;
+            live[promoted.Handle] = promoted;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            workspace.ReassignWindows(slots);
+            _dragHook?.Refresh(workspace);
+        }
+
+        // 同一个窗口从最小化恢复时槽位没变，但需要重新摆回原槽位；
+        // 关闭/移出时也要把它的边框收掉，所以活动窗口集合变化同样 Apply。
+        var active = slots.Where(Occupied).ToList();
+        var activeChanged =
+            active.Count != _windowHandles.Count ||
+            active.Any(s => !_windowHandles.Contains(s.Handle));
+
+        if (changed || activeChanged)
+        {
+            Apply(workspace);
+        }
+
+        if (queueChanged)
+        {
+            PlaceRequested?.Invoke(BuildParkedPlacements(workspace.Area));
+        }
+
+        UpdateWindowHandles(active);
+        if (changed)
+        {
+            StatusRequested?.Invoke(
+                Loc.F($"分区模式：固定 {slots.Count} 格，{active.Count} 个窗口上屏")
+                + (_parked.Count > 0 ? Loc.F($"，{_parked.Count} 个在右下角队列") : string.Empty),
+                ZoneStatusLevel.Info);
+        }
+    }
+
+    private void AddParked(WindowInfo window)
+    {
+        if (_parkedHandles.Add(window.Handle))
+        {
+            _parked.Add(window);
+        }
+
+        _windowHandles.Remove(window.Handle);
+    }
+
+    private WindowInfo? TakeParked(IReadOnlyList<WindowInfo> all)
+    {
+        while (_parked.Count > 0)
+        {
+            var window = _parked[0];
+            _parked.RemoveAt(0);
+            _parkedHandles.Remove(window.Handle);
+
+            var current = all.FirstOrDefault(w => w.Handle == window.Handle);
+            if (current == null ||
+                current.CannotMove ||
+                current.Monitor != Monitor ||
+                NativeMethods.IsIconic(window.Handle))
+            {
+                continue;
+            }
+
+            return current;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -2066,6 +2284,13 @@ public sealed class ZoneSession : IDisposable
             else
             {
                 _lastCrossMonitorCount = 0;
+            }
+
+            // 固定 N 格：不重建工作区，只在现有槽位里换人/补位，比例保持不变。
+            if (_fixedSlots && Workspace != null)
+            {
+                SyncFixedSlots(windows, zOrder, all);
+                return;
             }
 
             // 粘住上一次的槽位分配：窗口短暂消失（被别的工具隐藏/最小化）再回来时，

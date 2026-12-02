@@ -106,6 +106,8 @@ public sealed partial class MainWindow : Window
         _zones.SwapConfirmationRequested = AskSwapAsync;
         _zones.SwapCompleted += OnSwapCompleted;
         _zones.UnresizableWindowRequested = AskUnresizableAsync;
+        _zones.SlotStrategy = _settings.ZoneSlotStrategy;
+        _zones.SlotStrategyRequested = AskSlotStrategyAsync;
         _zones.IsInteractionBusy = () => _prompting;
         // 只记第一次进入前的窗口位置：Ctrl+Alt+0 永远回到非工作区状态；
         // 放在 EnterAsync 校验通过、尚未移动窗口时执行，进入失败不会污染快照。
@@ -1195,6 +1197,13 @@ public sealed partial class MainWindow : Window
         _syncingZoneToggle = false;
         UpdateToggleText(ZoneStateText, ZoneToggle);
 
+        SlotStrategyCombo.SelectedIndex = _settings.ZoneSlotStrategy switch
+        {
+            ZoneSlotStrategy.Fixed => 1,
+            ZoneSlotStrategy.Ask => 2,
+            _ => 0,
+        };
+
         SwapConfirmToggle.IsOn = _settings.ConfirmSwapOnFit;
         UpdateToggleText(SwapConfirmStateText, SwapConfirmToggle);
         CloseActionCombo.SelectedIndex = _settings.CloseAction switch
@@ -1347,6 +1356,31 @@ public sealed partial class MainWindow : Window
         SettingsStore.Save(_settings);
         UpdateStatus(
             Loc.T("作用范围：") + (_settings.Scope == LayoutScope.AllMonitors ? Loc.T("所有显示器") : Loc.T("鼠标所在显示器")),
+            StatusLevel.Info);
+    }
+
+    private void SlotStrategyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing)
+        {
+            return;
+        }
+
+        _settings.ZoneSlotStrategy = SlotStrategyCombo.SelectedIndex switch
+        {
+            1 => ZoneSlotStrategy.Fixed,
+            2 => ZoneSlotStrategy.Ask,
+            _ => ZoneSlotStrategy.Dynamic,
+        };
+        SettingsStore.Save(_settings);
+        _zones.SetSlotStrategy(_settings.ZoneSlotStrategy);
+        UpdateStatus(
+            Loc.T("槽位策略：") + (_settings.ZoneSlotStrategy switch
+            {
+                ZoneSlotStrategy.Fixed => Loc.T("固定 N 格"),
+                ZoneSlotStrategy.Ask => Loc.T("每次询问"),
+                _ => Loc.T("动态分配"),
+            }),
             StatusLevel.Info);
     }
 
@@ -3154,6 +3188,76 @@ public sealed partial class MainWindow : Window
     /// <see cref="ZoneWorkspace.InsetArea"/> 里，一次性布局用同一份）。
     /// </summary>
     private WindowRect ZoneArea(IntPtr monitor) => _layouts.GetMonitorArea(monitor);
+
+    /// <summary>偏好为「每次询问」时，进入工作区前选本次槽位策略；取消返回 null。</summary>
+    private async Task<ZoneSlotStrategy?> AskSlotStrategyAsync()
+    {
+        if (_prompting)
+        {
+            return ZoneSlotStrategy.Dynamic;
+        }
+
+        _prompting = true;
+        try
+        {
+            CancelCapture(silent: true);
+            BringWindowToFront();
+
+            var combo = new ComboBox
+            {
+                MinWidth = 230,
+                SelectedIndex = 0,
+            };
+            combo.Items.Add(Loc.T("动态分配（跟随窗口数）"));
+            combo.Items.Add(Loc.T("固定 N 格（保持槽位数）"));
+
+            var remember = new CheckBox
+            {
+                Content = Loc.T("记住这个选择"),
+            };
+
+            var panel = new StackPanel { Spacing = 12 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = Loc.T("本次进入工作区如何分配槽位？"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            panel.Children.Add(combo);
+            panel.Children.Add(remember);
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = Loc.T("选择槽位策略"),
+                Content = panel,
+                PrimaryButtonText = Loc.T("开始排布"),
+                CloseButtonText = Loc.T("取消"),
+                DefaultButton = ContentDialogButton.Primary,
+            };
+
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return null;
+            }
+
+            var strategy = combo.SelectedIndex == 1
+                ? ZoneSlotStrategy.Fixed
+                : ZoneSlotStrategy.Dynamic;
+
+            if (remember.IsChecked == true)
+            {
+                _settings.ZoneSlotStrategy = strategy;
+                SettingsStore.Save(_settings);
+                SlotStrategyCombo.SelectedIndex = strategy == ZoneSlotStrategy.Fixed ? 1 : 0;
+            }
+
+            return strategy;
+        }
+        finally
+        {
+            _prompting = false;
+        }
+    }
 
     private async Task<bool> AskZoneOverflowAsync(int victims, IReadOnlyList<WindowInfo> newcomers)
     {

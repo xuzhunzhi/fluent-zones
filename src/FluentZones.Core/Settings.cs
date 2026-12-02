@@ -43,6 +43,19 @@ public enum UnresizableWindowAction
     Skip,
 }
 
+/// <summary>进入工作区时的槽位策略。</summary>
+public enum ZoneSlotStrategy
+{
+    /// <summary>槽位数跟随窗口数；新窗口先扩容，装不下再踢出到右下角队列。</summary>
+    Dynamic,
+
+    /// <summary>槽位数固定为进入时的窗口数；新窗口踢出该槽最久未激活的窗口。</summary>
+    Fixed,
+
+    /// <summary>每次进入时询问本次策略。</summary>
+    Ask,
+}
+
 /// <summary>界面语言。</summary>
 public enum AppLanguage
 {
@@ -146,6 +159,9 @@ public sealed class AppSettings
     /// <summary>分区模式的能力开关是否开启；启动时只恢复开关，不自动进入工作区。</summary>
     public bool ZoneModeEnabled { get; set; }
 
+    /// <summary>进入工作区时的槽位策略：动态分配 / 固定 N 格 / 每次询问。</summary>
+    public ZoneSlotStrategy ZoneSlotStrategy { get; set; } = ZoneSlotStrategy.Dynamic;
+
     /// <summary>分区白名单：进程名（不含 .exe）或窗口标题子串，大小写不敏感。</summary>
     public List<string> ZoneWhitelist { get; set; } = new();
 
@@ -195,6 +211,7 @@ public sealed class AppSettings
         ConfirmSwapOnFit = true,
         CloseAction = CloseAction.Ask,
         ZoneModeEnabled = false,
+        ZoneSlotStrategy = ZoneSlotStrategy.Dynamic,
         ZoneWhitelist = new List<string>(),
         ZoneWhitelistAction = ZoneWhitelistAction.Ask,
         UnresizableWindowAction = UnresizableWindowAction.Ask,
