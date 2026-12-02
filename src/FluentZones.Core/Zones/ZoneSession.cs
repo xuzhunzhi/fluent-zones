@@ -566,6 +566,127 @@ public sealed class ZoneSession : IDisposable
     }
 
     /// <summary>
+    /// 队列轮换：把队首窗口换到主槽，原来的主槽窗口进入队尾；队列为空时在工作区窗口之间轮换槽位。
+    /// 反向（<paramref name="backward"/>）从队尾取。返回是否真的轮换了。
+    /// </summary>
+    public bool RotateQueue(bool backward = false)
+    {
+        var workspace = Workspace;
+        if (workspace == null)
+        {
+            StatusRequested?.Invoke(
+                Loc.T("分区模式：请先进入工作区再轮换队列"), ZoneStatusLevel.Warn);
+            return false;
+        }
+
+        var ordered = workspace.WindowsInOrder();
+        if (ordered.Count == 0)
+        {
+            return false;
+        }
+
+        // 关闭 / 最小化 / 移到其它显示器的队列项直接丢掉。
+        for (var i = _parked.Count - 1; i >= 0; i--)
+        {
+            if (IsParkedWindowUsable(_parked[i]))
+            {
+                continue;
+            }
+
+            _parkedHandles.Remove(_parked[i].Handle);
+            _parked.RemoveAt(i);
+        }
+
+        var candidate = workspace.Clone();
+        WindowInfo? promoted = null;
+        WindowInfo? parkedVictim = null;
+        var queueIndex = -1;
+
+        if (_parked.Count > 0)
+        {
+            queueIndex = backward ? _parked.Count - 1 : 0;
+            promoted = _parked[queueIndex];
+            parkedVictim = ordered[0];
+            ordered[0] = promoted;
+
+            if (!candidate.ReassignWindows(ordered) || !candidate.TryFitToMinimumSizes())
+            {
+                StatusRequested?.Invoke(
+                    Loc.F($"分区模式：队列窗口「{promoted.Title}」最小尺寸放不下，未轮换"),
+                    ZoneStatusLevel.Warn);
+                return false;
+            }
+        }
+        else
+        {
+            if (ordered.Count < 2)
+            {
+                StatusRequested?.Invoke(
+                    Loc.T("分区模式：只有一个窗口，无法轮换"), ZoneStatusLevel.Warn);
+                return false;
+            }
+
+            if (backward)
+            {
+                var last = ordered[^1];
+                ordered.RemoveAt(ordered.Count - 1);
+                ordered.Insert(0, last);
+            }
+            else
+            {
+                var first = ordered[0];
+                ordered.RemoveAt(0);
+                ordered.Add(first);
+            }
+
+            if (!candidate.ReassignWindows(ordered) || !candidate.TryFitToMinimumSizes())
+            {
+                StatusRequested?.Invoke(
+                    Loc.T("分区模式：轮换后最小尺寸放不下，保持不变"), ZoneStatusLevel.Warn);
+                return false;
+            }
+        }
+
+        if (promoted != null && parkedVictim != null)
+        {
+            _parked.RemoveAt(queueIndex);
+            _parkedHandles.Remove(promoted.Handle);
+            if (_parkedHandles.Add(parkedVictim.Handle))
+            {
+                _parked.Add(parkedVictim);
+            }
+
+            _windowHandles.Remove(parkedVictim.Handle);
+            _windowHandles.Add(promoted.Handle);
+        }
+
+        Workspace = candidate;
+        _pinnedByMin.Clear();
+        _dragHook?.Refresh(candidate);
+        Apply(candidate);
+        if (promoted != null)
+        {
+            // 被换下的窗口去队尾：重新铺一遍右下角层叠位置。
+            PlaceRequested?.Invoke(BuildParkedPlacements(candidate.Area));
+        }
+
+        NativeMethods.SetForegroundWindow(ordered[0].Handle);
+
+        var direction = backward ? Loc.T("上一个") : Loc.T("下一个");
+        StatusRequested?.Invoke(
+            promoted != null
+                ? Loc.F($"分区模式：队列轮换（{direction}）→「{ordered[0].Title}」")
+                : Loc.F($"分区模式：已在 {ordered.Count} 个窗口之间轮换（{direction}）"),
+            ZoneStatusLevel.Info);
+        return true;
+    }
+
+    private bool IsParkedWindowUsable(WindowInfo window) =>
+        NativeMethods.IsWindow(window.Handle) &&
+        !NativeMethods.IsIconic(window.Handle) &&
+        IsOnWorkspaceMonitor(window.Handle);
+
+    /// <summary>
     /// 把放不下的窗口层叠到工作区右下角并加入队列；不最小化，保持可见。
     /// </summary>
     private void ParkWindows(IReadOnlyList<WindowInfo> windows)

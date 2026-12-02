@@ -24,15 +24,27 @@ public static class LayoutNames
 }
 
 /// <summary>热键对应的动作，例如 "Cascade"、"Grid:All"、"Restore"、"Zones"。</summary>
-public readonly record struct HotkeyAction(bool IsRestore, LayoutKind Kind, LayoutScope Scope, bool IsZones = false)
+public readonly record struct HotkeyAction(
+    bool IsRestore,
+    LayoutKind Kind,
+    LayoutScope Scope,
+    bool IsZones = false,
+    bool IsRotate = false,
+    bool IsRotateBackward = false)
 {
     public static HotkeyAction Zones => new(false, default, LayoutScope.CursorMonitor, true);
 
+    /// <summary>队列轮换：把队首窗口轮到主槽；反向从队尾取。</summary>
+    public static HotkeyAction RotateQueue(bool backward) =>
+        new(false, default, LayoutScope.CursorMonitor, false, true, backward);
+
     public string DisplayName => IsZones
         ? Loc.T("分区模式（拖拽分隔线）")
-        : IsRestore
-            ? Loc.T("还原上一次布局")
-            : LayoutNames.Display(Kind) + (Scope == LayoutScope.AllMonitors ? Loc.T("（所有显示器）") : string.Empty);
+        : IsRotate
+            ? (IsRotateBackward ? Loc.T("队列轮换（上一个）") : Loc.T("队列轮换（下一个）"))
+            : IsRestore
+                ? Loc.T("还原上一次布局")
+                : LayoutNames.Display(Kind) + (Scope == LayoutScope.AllMonitors ? Loc.T("（所有显示器）") : string.Empty);
 
     public static bool TryParse(string? text, out HotkeyAction action)
     {
@@ -62,6 +74,20 @@ public readonly record struct HotkeyAction(bool IsRestore, LayoutKind Kind, Layo
             return true;
         }
 
+        if (value.Equals("RotateQueue", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("RotateQueueForward", StringComparison.OrdinalIgnoreCase))
+        {
+            action = HotkeyAction.RotateQueue(backward: false);
+            return true;
+        }
+
+        if (value.Equals("RotateQueueBackward", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("RotateQueueBack", StringComparison.OrdinalIgnoreCase))
+        {
+            action = HotkeyAction.RotateQueue(backward: true);
+            return true;
+        }
+
         if (value.Equals("Restore", StringComparison.OrdinalIgnoreCase))
         {
             action = new HotkeyAction(true, default, scope);
@@ -82,6 +108,11 @@ public readonly record struct HotkeyAction(bool IsRestore, LayoutKind Kind, Layo
         if (IsZones)
         {
             return "Zones";
+        }
+
+        if (IsRotate)
+        {
+            return IsRotateBackward ? "RotateQueueBackward" : "RotateQueue";
         }
 
         if (IsRestore)

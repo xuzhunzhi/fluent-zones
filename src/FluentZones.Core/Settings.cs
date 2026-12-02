@@ -210,6 +210,8 @@ public sealed class AppSettings
             new() { Action = "Rows", Combo = "Ctrl+Alt+3" },
             new() { Action = "Grid", Combo = "Ctrl+Alt+4" },
             new() { Action = "MainLeft", Combo = "Ctrl+Alt+5" },
+            new() { Action = "RotateQueue", Combo = "Ctrl+Alt+Tab" },
+            new() { Action = "RotateQueueBackward", Combo = "Ctrl+Alt+Shift+Tab" },
             new() { Action = "Restore", Combo = "Ctrl+Alt+0" },
         },
     };
@@ -253,10 +255,23 @@ public static class SettingsStore
                         settings.MinWindowHeight, AppSettings.MinWindowHeightMin, AppSettings.MinWindowHeightMax);
                     settings.ZoneWhitelist ??= new List<string>();
                 settings.WindowRules ??= new List<WindowRule>();
+                    settings.Hotkeys ??= new List<HotkeySetting>();
 
                     if (settings.Hotkeys.Count == 0)
                     {
                         settings.Hotkeys = AppSettings.CreateDefault().Hotkeys;
+                    }
+                    else
+                    {
+                        // 新版本新增的动作（例如队列轮换）补进老配置，避免升级后没有热键。
+                        foreach (var fallback in AppSettings.CreateDefault().Hotkeys)
+                        {
+                            if (settings.Hotkeys.All(h => !string.Equals(
+                                    h.Action, fallback.Action, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                settings.Hotkeys.Add(fallback);
+                            }
+                        }
                     }
 
                     // 老版本的 settings.json 没有 layoutLimits，补上网格默认格数

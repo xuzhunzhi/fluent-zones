@@ -1845,7 +1845,8 @@ public sealed partial class MainWindow : Window
                 continue;
             }
 
-            if (TryRegisterSetting(row.Setting, out var error))
+            if (TryRegisterSetting(row.Setting, out var error) ||
+                TryRotationFallback(row, out error))
             {
                 SetHint(row, Loc.T("生效中"), false);
             }
@@ -1853,6 +1854,17 @@ public sealed partial class MainWindow : Window
             {
                 SetHint(row, Loc.T("注册失败：") + (error ?? Loc.T("未知原因")), true);
             }
+        }
+
+        // Ctrl+Alt+Tab 常被系统占用：正向失败但反向成功时，在热键页说明可用的回退键。
+        if (!_layoutHotkeyIds.ContainsKey("RotateQueue") &&
+            _layoutHotkeyIds.ContainsKey("RotateQueueBackward") &&
+            _rows.TryGetValue("RotateQueueBackward", out var rotateRow))
+        {
+            SetHint(
+                rotateRow,
+                Loc.T("生效中（Ctrl+Alt+Tab 已被占用，可改用此键）"),
+                false);
         }
     }
 
@@ -1874,6 +1886,36 @@ public sealed partial class MainWindow : Window
                 SetHint(row, _hotkeysAvailable ? Loc.T("未注册") : Loc.T("热键服务不可用"), !_hotkeysAvailable);
             }
         }
+    }
+
+    /// <summary>
+    /// 队列轮换的主热键（Ctrl+Alt+Tab / Ctrl+Alt+Shift+Tab）常被系统占用：
+    /// 注册失败时自动换用 PageUp / PageDown，并写回设置，避免功能完全不可用。
+    /// </summary>
+    private bool TryRotationFallback(HotkeyRow row, out string? error)
+    {
+        error = null;
+        if (!HotkeyAction.TryParse(row.Setting.Action, out var action) || !action.IsRotate)
+        {
+            return false;
+        }
+
+        var combo = action.IsRotateBackward ? "Ctrl+Alt+PageUp" : "Ctrl+Alt+PageDown";
+        if (string.Equals(row.Setting.Combo, combo, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        row.Setting.Combo = combo;
+        if (!TryRegisterSetting(row.Setting, out error))
+        {
+            return false;
+        }
+
+        row.ComboText.Text = combo;
+        UpdateKeycap(row.Setting.Action);
+        SettingsStore.Save(_settings);
+        return true;
     }
 
     private bool TryRegisterSetting(HotkeySetting setting, out string? error)
@@ -1901,8 +1943,9 @@ public sealed partial class MainWindow : Window
 
         _layoutHotkeyIds[setting.Action] = id;
 
-        // 自动附加 Shift 变体：作用于所有显示器
+        // 自动附加 Shift 变体：作用于所有显示器（队列轮换是反向热键，不加）
         if (!action.IsRestore &&
+            !action.IsRotate &&
             action.Scope == LayoutScope.CursorMonitor &&
             (combo.Modifiers & HotkeyCombo.ModShift) == 0)
         {
@@ -3187,6 +3230,12 @@ public sealed partial class MainWindow : Window
         if (action.IsZones)
         {
             ToggleZones();
+            return;
+        }
+
+        if (action.IsRotate)
+        {
+            _zones.RotateQueue(action.IsRotateBackward);
             return;
         }
 
