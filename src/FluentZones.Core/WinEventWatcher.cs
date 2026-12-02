@@ -9,6 +9,7 @@ public sealed class WinEventWatcher : IDisposable
     private readonly NativeMethods.WinEventProc _callback;
     private IntPtr _hook;
     private IntPtr _minimizeHook;
+    private IntPtr _foregroundHook;
     private bool _disposed;
 
     /// <summary>参数：窗口句柄、事件类型（EVENT_OBJECT_* / EVENT_SYSTEM_*）。</summary>
@@ -31,6 +32,16 @@ public sealed class WinEventWatcher : IDisposable
         _minimizeHook = NativeMethods.SetWinEventHook(
             NativeMethods.EVENT_SYSTEM_MINIMIZESTART,
             NativeMethods.EVENT_SYSTEM_MINIMIZEEND,
+            IntPtr.Zero,
+            _callback,
+            0,
+            0,
+            NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+
+        // 前台窗口变化：层叠模式用它把点击的窗口抽到队首；其它布局也会收到，由会话决定是否处理。
+        _foregroundHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_SYSTEM_FOREGROUND,
+            NativeMethods.EVENT_SYSTEM_FOREGROUND,
             IntPtr.Zero,
             _callback,
             0,
@@ -67,7 +78,8 @@ public sealed class WinEventWatcher : IDisposable
                 NativeMethods.EVENT_OBJECT_HIDE or
                 NativeMethods.EVENT_OBJECT_LOCATIONCHANGE or
                 NativeMethods.EVENT_SYSTEM_MINIMIZESTART or
-                NativeMethods.EVENT_SYSTEM_MINIMIZEEND))
+                NativeMethods.EVENT_SYSTEM_MINIMIZEEND or
+                NativeMethods.EVENT_SYSTEM_FOREGROUND))
         {
             return;
         }
@@ -93,6 +105,12 @@ public sealed class WinEventWatcher : IDisposable
         {
             NativeMethods.UnhookWinEvent(_minimizeHook);
             _minimizeHook = IntPtr.Zero;
+        }
+
+        if (_foregroundHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_foregroundHook);
+            _foregroundHook = IntPtr.Zero;
         }
     }
 }

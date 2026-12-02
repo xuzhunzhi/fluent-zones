@@ -1681,6 +1681,13 @@ public sealed class ZoneSession : IDisposable
             return;
         }
 
+        // 层叠模式：用户点中的窗口就是新的队首（Windows 已把它置前，这里把位置也抽到右下）。
+        if (eventType == NativeMethods.EVENT_SYSTEM_FOREGROUND)
+        {
+            PromoteCascadeToFront(hwnd);
+            return;
+        }
+
         // 最小化：窗口离开槽位，剩余窗口重新铺开。EVENT_OBJECT 区间收不到这条事件，
         // 只靠 LOCATIONCHANGE 的话会被误当成“窗口被挪走”，反而把空槽位一直留着。
         if (eventType == NativeMethods.EVENT_SYSTEM_MINIMIZESTART)
@@ -1854,6 +1861,53 @@ public sealed class ZoneSession : IDisposable
         {
             _postToUi(() => _ = SyncAsync());
         }
+    }
+
+    /// <summary>
+    /// 层叠模式把指定窗口抽到队首：系统已经把它置前，这里把它挪到右下角并重排层叠位置。
+    /// 返回是否真的改变了顺序。
+    /// </summary>
+    public bool PromoteCascadeToFront(IntPtr hwnd)
+    {
+        var workspace = Workspace;
+        if (workspace == null || !workspace.IsCascade || _dragHook?.IsDragging == true)
+        {
+            return false;
+        }
+
+        if (!_windowHandles.Contains(hwnd))
+        {
+            return false;
+        }
+
+        var ordered = workspace.WindowsInOrder();
+        var index = ordered.FindIndex(w => w.Handle == hwnd);
+        if (index <= 0)
+        {
+            return false;
+        }
+
+        var moved = ordered[index];
+        ordered.RemoveAt(index);
+        ordered.Insert(0, moved);
+
+        var candidate = workspace.Clone();
+        if (!candidate.ReassignWindows(ordered) || !candidate.TryFitToMinimumSizes())
+        {
+            return false;
+        }
+
+        Workspace = candidate;
+        _pinnedByMin.Clear();
+        _dragHook?.Refresh(candidate);
+        Apply(candidate);
+        LayoutLog.Write(new[]
+        {
+            "=== cascade foreground",
+            "  window=" + moved.Title,
+            "  order=" + string.Join("|", ordered.Select(w => w.Title)),
+        });
+        return true;
     }
 
     /// <summary>

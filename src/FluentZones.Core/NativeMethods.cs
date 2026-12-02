@@ -628,6 +628,7 @@ internal static class NativeMethods
     internal const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     internal const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
     internal const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
+    internal const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
     internal const uint WINEVENT_OUTOFCONTEXT = 0x0000;
     internal const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
 
