@@ -2665,6 +2665,69 @@ public sealed class ZoneSession : IDisposable
             var candidates = new List<WindowInfo>(windows);
             var allowMainSwap = true;
 
+            // 动态分配先尝试增量改树：新窗口切最大槽位、关窗让兄弟子树填满，
+            // 其余分隔线保持不变；失败再退回整体重建。
+            if (!_fixedSlots && Workspace != null && !Workspace.IsCascade)
+            {
+                var missing = _windowHandles
+                    .Where(h => windows.All(w => w.Handle != h) && !_parkedHandles.Contains(h))
+                    .ToList();
+                ZoneWorkspace? incremental = Workspace;
+
+                if (newcomers.Count > 0 && missing.Count == 0)
+                {
+                    foreach (var newcomer in newcomers)
+                    {
+                        incremental = incremental?.AddWindowToLargestSlot(
+                            newcomer, Kind != LayoutKind.Rows);
+                        if (incremental == null)
+                        {
+                            break;
+                        }
+                    }
+                }
+                else if (missing.Count > 0 && newcomers.Count == 0)
+                {
+                    foreach (var handle in missing)
+                    {
+                        incremental = incremental?.RemoveWindow(handle);
+                        if (incremental == null)
+                        {
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    incremental = null;
+                }
+
+                if (incremental != null &&
+                    incremental.WindowsInOrder().Count == windows.Count)
+                {
+                    incremental.FitToMinimumSizes();
+                    if (ZoneFits(incremental))
+                    {
+                        Workspace = incremental;
+                        _pinnedByMin.Clear();
+                        _dragHook?.Refresh(incremental);
+                        Apply(incremental);
+                        UpdateWindowHandles(windows);
+                        LayoutLog.Write(new[]
+                        {
+                            "=== incremental " + (newcomers.Count > 0 ? "add" : "remove"),
+                            "  windows=" + string.Join("|", windows.Select(w => w.Title)),
+                        });
+                        StatusRequested?.Invoke(
+                            newcomers.Count > 0
+                                ? Loc.F($"分区模式（{LayoutNames.Display(Kind)}）：新窗口已加入（{windows.Count} 个，保留分界线）")
+                                : Loc.F($"分区模式（{LayoutNames.Display(Kind)}）：窗口已离开（{windows.Count} 个，保留分界线）"),
+                            ZoneStatusLevel.Info);
+                        return;
+                    }
+                }
+            }
+
             while (true)
             {
                 if (generation != _sessionGeneration || Workspace == null)

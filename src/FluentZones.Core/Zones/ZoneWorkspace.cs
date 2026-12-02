@@ -1039,6 +1039,109 @@ public sealed class ZoneWorkspace
         return true;
     }
 
+    /// <summary>
+    /// 动态分配时新增一个窗口：找面积最大的叶子，把它按 <paramref name="horizontal"/>
+    /// 方向切成两半，其余分隔线比例保持不变。返回新的工作区；没有可用叶子返回 null。
+    /// </summary>
+    public ZoneWorkspace? AddWindowToLargestSlot(WindowInfo window, bool horizontal)
+    {
+        var leaves = new List<(ZoneNode Node, WindowRect Rect)>();
+        CollectLeafRects(Root, Area, leaves);
+        var target = leaves
+            .Where(leaf => leaf.Node.Window != null && leaf.Node.Window.Handle != IntPtr.Zero)
+            .OrderByDescending(leaf => (long)leaf.Rect.Width * leaf.Rect.Height)
+            .FirstOrDefault();
+        if (target.Node == null)
+        {
+            return null;
+        }
+
+        var replaced = false;
+        var root = SplitLeaf(Root, Area, target.Node, window, horizontal, ref replaced);
+        return replaced ? new ZoneWorkspace(root, Area, Gap, IsCascade) : null;
+    }
+
+    private ZoneNode SplitLeaf(
+        ZoneNode node, WindowRect rect, ZoneNode target, WindowInfo window,
+        bool horizontal, ref bool replaced)
+    {
+        if (node.Window != null)
+        {
+            if (!ReferenceEquals(node, target))
+            {
+                return node;
+            }
+
+            replaced = true;
+            return ZoneNode.Split(
+                horizontal, ZoneNode.Leaf(node.Window), ZoneNode.Leaf(window), 0.5);
+        }
+
+        var (firstRect, secondRect) = SplitRect(rect, node);
+        var first = SplitLeaf(node.First!, firstRect, target, window, horizontal, ref replaced);
+        var second = SplitLeaf(node.Second!, secondRect, target, window, horizontal, ref replaced);
+        return replaced
+            ? ZoneNode.Split(node.Horizontal, first, second, node.Ratio)
+            : node;
+    }
+
+    private void CollectLeafRects(
+        ZoneNode node, WindowRect rect, List<(ZoneNode Node, WindowRect Rect)> leaves)
+    {
+        if (node.Window != null)
+        {
+            leaves.Add((node, rect));
+            return;
+        }
+
+        var (first, second) = SplitRect(rect, node);
+        CollectLeafRects(node.First!, first, leaves);
+        CollectLeafRects(node.Second!, second, leaves);
+    }
+
+    /// <summary>
+    /// 动态分配时移除一个窗口：删掉对应叶子，让它的兄弟子树填满原区域，
+    /// 其它分隔线比例保持不变。返回新的工作区；找不到或只剩一个窗口返回 null。
+    /// </summary>
+    public ZoneWorkspace? RemoveWindow(IntPtr handle)
+    {
+        var removed = false;
+        var root = RemoveLeaf(Root, handle, ref removed);
+        return removed && root != null
+            ? new ZoneWorkspace(root, Area, Gap, IsCascade)
+            : null;
+    }
+
+    private ZoneNode? RemoveLeaf(ZoneNode node, IntPtr handle, ref bool removed)
+    {
+        if (node.Window != null)
+        {
+            if (node.Window.Handle != handle)
+            {
+                return node;
+            }
+
+            removed = true;
+            return null;
+        }
+
+        var first = RemoveLeaf(node.First!, handle, ref removed);
+        var second = RemoveLeaf(node.Second!, handle, ref removed);
+        if (first == null)
+        {
+            return second;
+        }
+
+        if (second == null)
+        {
+            return first;
+        }
+
+        return removed
+            ? ZoneNode.Split(node.Horizontal, first, second, node.Ratio)
+            : node;
+    }
+
     private static void CollectLeaves(ZoneNode node, List<ZoneNode> leaves)
     {
         if (node.Window != null)
