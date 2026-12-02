@@ -251,6 +251,8 @@ public sealed class ZoneSession : IDisposable
         }
 
         _fixedSlots = strategy == ZoneSlotStrategy.Fixed;
+        var keepFixedSession =
+            wasActive && _fixedSlots && Workspace != null && _slotCount > 0;
 
         // 进入/切换布局是一次新的会话代次：之前“先不加入”的窗口要重新参与试算。
         _declinedNewcomers.Clear();
@@ -261,11 +263,20 @@ public sealed class ZoneSession : IDisposable
         _maximized.Clear();
         _minimized.RemoveWhere(h => !NativeMethods.IsWindow(h) || !NativeMethods.IsIconic(h));
         _pinnedByMin.Clear();
-        _parked.Clear();
-        _parkedHandles.Clear();
-        _slotQueues.Clear();
+        if (!keepFixedSession)
+        {
+            _parked.Clear();
+            _parkedHandles.Clear();
+            _slotQueues.Clear();
+        }
 
         windows = await FilterUnresizableAsync(windows, monitor);
+        if (keepFixedSession)
+        {
+            // 切换布局时 UI 会把右下角队列里的窗口也一起传进来；它们仍属于队列，
+            // 不能当成新的上屏窗口，否则会挤掉现有槽位。
+            windows = windows.Where(w => !_parkedHandles.Contains(w.Handle)).ToList();
+        }
 
         // 白名单窗口不进入槽位（UI 已经过滤过一次，这里兜底；一次性布局不受影响）。
         _initialWhitelistHandles.Clear();
@@ -296,8 +307,16 @@ public sealed class ZoneSession : IDisposable
             _slotCount = windows.Count;
         }
 
+        var planWindows = keepFixedSession
+            ? BuildFixedLayoutWindows(windows, _slotCount)
+            : windows;
+        if (keepFixedSession)
+        {
+            windows = planWindows.Where(w => !IsEmptySlot(w)).ToList();
+        }
+
         var (workspace, swap) = CreateWorkspace(
-            kind, windows, _getArea(monitor), _getGap(), allowMainSwap: true);
+            kind, planWindows, _getArea(monitor), _getGap(), allowMainSwap: true);
         workspace.FitToMinimumSizes();
 
         if (swap != null)
@@ -327,7 +346,7 @@ public sealed class ZoneSession : IDisposable
         {
             // 先尝试“不丢窗口、只换排列”的解；比直接最小化更符合用户预期。
             var arranged = ZoneArrangement.FindForWindows(
-                kind, windows, _getArea(monitor), _getGap(), _getColumnsLimit(),
+                kind, planWindows, _getArea(monitor), _getGap(), _getColumnsLimit(),
                 allowMainSwap: false, out _);
             if (arranged != null)
             {
@@ -335,7 +354,7 @@ public sealed class ZoneSession : IDisposable
             }
         }
 
-        if (!ZoneFits(workspace))
+        if (!ZoneFits(workspace) && !keepFixedSession)
         {
             // 切换布局时被“先不加入”拒绝过的窗口会重新出现；优先按本轮 newcomers
             // 重新找退让方案，放不下就再次询问用户。
@@ -807,6 +826,70 @@ public sealed class ZoneSession : IDisposable
         }
     }
 
+    private static WindowInfo EmptySlotWindow() => new()
+    {
+        Handle = IntPtr.Zero,
+        Title = string.Empty,
+        MinWidth = 0,
+        MinHeight = 0,
+        Dpi = 96,
+        Bounds = new WindowRect(0, 0, 0, 0),
+        Monitor = IntPtr.Zero,
+    };
+
+    private static bool IsEmptySlot(WindowInfo window) => window.Handle == IntPtr.Zero;
+
+    /// <summary>
+    /// 固定 N 格切换布局时保留槽位数：按旧槽位顺序保留仍在的窗口，空槽用占位符补足；
+    /// 新出现的窗口接在后面，超过 N 的回到右下角队列。占位符不会真正摆放。
+    /// </summary>
+    private List<WindowInfo> BuildFixedLayoutWindows(IReadOnlyList<WindowInfo> live, int slotCount)
+    {
+        var liveByHandle = live
+            .GroupBy(w => w.Handle)
+            .ToDictionary(group => group.Key, group => group.First());
+        var plan = new List<WindowInfo>(slotCount);
+        var previous = Workspace?.WindowsInOrder() ?? new List<WindowInfo>();
+
+        foreach (var old in previous)
+        {
+            if (liveByHandle.TryGetValue(old.Handle, out var current) &&
+                plan.All(p => p.Handle != current.Handle))
+            {
+                plan.Add(current);
+            }
+        }
+
+        foreach (var window in live)
+        {
+            if (plan.Count >= slotCount)
+            {
+                AddParked(window);
+                continue;
+            }
+
+            if (plan.All(p => p.Handle != window.Handle))
+            {
+                plan.Add(window);
+            }
+        }
+
+        while (plan.Count < slotCount)
+        {
+            plan.Add(EmptySlotWindow());
+        }
+
+        // 布局拓扑会变，旧的“槽位 → 队列”对应关系不再可靠；窗口仍留在 _parked，
+        // 空槽时按全局顺序补位。
+        foreach (var queue in _slotQueues)
+        {
+            queue.Clear();
+        }
+
+        EnsureSlotQueues(slotCount);
+        return plan;
+    }
+
     private void EnsureSlotQueues(int count)
     {
         while (_slotQueues.Count < count)
@@ -955,7 +1038,7 @@ public sealed class ZoneSession : IDisposable
             // 主槽自己的队列：队首/队尾窗口换到主槽，原主槽窗口进入该队列尾。
             var slotQueue = _slotQueues[0];
             promoted = backward ? slotQueue[^1] : slotQueue[0];
-            parkedVictim = ordered[0];
+            parkedVictim = IsEmptySlot(ordered[0]) ? null : ordered[0];
             ordered[0] = promoted;
             fromSlotQueue = true;
 
@@ -971,7 +1054,7 @@ public sealed class ZoneSession : IDisposable
         {
             queueIndex = backward ? _parked.Count - 1 : 0;
             promoted = _parked[queueIndex];
-            parkedVictim = ordered[0];
+            parkedVictim = IsEmptySlot(ordered[0]) ? null : ordered[0];
             ordered[0] = promoted;
 
             if (!candidate.ReassignWindows(ordered) || !candidate.TryFitToMinimumSizes())
@@ -1012,20 +1095,16 @@ public sealed class ZoneSession : IDisposable
             }
         }
 
-        if (promoted != null && parkedVictim != null)
+        if (promoted != null)
         {
             RemoveParked(promoted);
 
-            if (fromSlotQueue)
+            if (parkedVictim != null)
             {
-                AddParked(parkedVictim, 0);
-            }
-            else
-            {
-                AddParked(parkedVictim);
+                AddParked(parkedVictim, fromSlotQueue ? 0 : null);
+                _windowHandles.Remove(parkedVictim.Handle);
             }
 
-            _windowHandles.Remove(parkedVictim.Handle);
             _windowHandles.Add(promoted.Handle);
         }
 
