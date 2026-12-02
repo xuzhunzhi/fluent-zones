@@ -6,11 +6,12 @@
 /// </summary>
 public sealed class ZoneWorkspace
 {
-    private ZoneWorkspace(ZoneNode root, WindowRect area, int gap)
+    private ZoneWorkspace(ZoneNode root, WindowRect area, int gap, bool cascade = false)
     {
         Root = root;
         Area = area;
         Gap = gap;
+        IsCascade = cascade;
     }
 
     public ZoneNode Root { get; }
@@ -18,6 +19,9 @@ public sealed class ZoneWorkspace
     public WindowRect Area { get; }
 
     public int Gap { get; private set; }
+
+    /// <summary>层叠分区：所有窗口同尺寸、错开叠放，没有可拖拽的分隔线。</summary>
+    public bool IsCascade { get; }
 
     /// <summary>
     /// 分区可用区域四边留给窗口边框的边距。一次性布局与工作区必须用同一份区域，
@@ -36,7 +40,7 @@ public sealed class ZoneWorkspace
     public void SetGap(int gap) => Gap = Math.Max(0, gap);
 
     /// <summary>深拷贝切分树（窗口引用共享），用于交换候选。</summary>
-    public ZoneWorkspace Clone() => new(CloneNode(Root), Area, Gap);
+    public ZoneWorkspace Clone() => new(CloneNode(Root), Area, Gap, IsCascade);
 
     /// <summary>
     /// 把另一份同构图（相同叶子数/切分方向）的比例复制到当前树，用于窗口事件重排时保留
@@ -95,6 +99,11 @@ public sealed class ZoneWorkspace
     /// </summary>
     public bool TryAdjustDividerFor(WindowInfo target)
     {
+        if (IsCascade)
+        {
+            return false;
+        }
+
         var targetLeaf = FindLeaf(Root, target.Handle);
         var mainLeaf = FirstLeaf(Root);
         if (targetLeaf == null || ReferenceEquals(targetLeaf, mainLeaf))
@@ -230,7 +239,7 @@ public sealed class ZoneWorkspace
             _ => Chain(windows, horizontal: true),
         };
 
-        return new ZoneWorkspace(root, area, gap);
+        return new ZoneWorkspace(root, area, gap, kind == LayoutKind.Cascade);
     }
 
     private static ZoneNode Chain(IReadOnlyList<WindowInfo> windows, bool horizontal)
@@ -831,8 +840,59 @@ public sealed class ZoneWorkspace
     public List<ZonePlacement> Compute()
     {
         var result = new List<ZonePlacement>();
+        if (IsCascade)
+        {
+            ComputeCascade(result);
+            return result;
+        }
+
         ComputeNode(Root, Area, result);
         return result;
+    }
+
+    /// <summary>
+    /// 层叠：所有窗口统一尺寸（工作区的 75%，且不小于各自声明的最小尺寸），
+    /// 前台窗口在右下角，后面的窗口按最多 28px 向左上错开，露出标题栏。
+    /// </summary>
+    private void ComputeCascade(List<ZonePlacement> result)
+    {
+        var windows = WindowsInOrder();
+        if (windows.Count == 0)
+        {
+            return;
+        }
+
+        var width = (int)Math.Round(Area.Width * 0.75);
+        var height = (int)Math.Round(Area.Height * 0.75);
+        foreach (var window in windows)
+        {
+            width = Math.Max(width, DeclaredMinWidth(window));
+            height = Math.Max(height, DeclaredMinHeight(window));
+        }
+
+        width = Math.Clamp(width, 1, Area.Width);
+        height = Math.Clamp(height, 1, Area.Height);
+
+        var roomX = Math.Max(Area.Width - width, 0);
+        var roomY = Math.Max(Area.Height - height, 0);
+        var dpi = Math.Max(windows.Max(w => w.Dpi), 96u);
+        var caption = NativeMethods.GetSystemMetricsForDpi(NativeMethods.SM_CYCAPTION, dpi);
+        if (caption <= 0)
+        {
+            caption = 23;
+        }
+
+        var desiredStep = Math.Max(caption + 8, (int)Math.Round(40.0 * dpi / 96.0));
+        var step = windows.Count <= 1
+            ? 0
+            : Math.Max(0, Math.Min(desiredStep, Math.Min(roomX, roomY) / (windows.Count - 1)));
+
+        for (var i = 0; i < windows.Count; i++)
+        {
+            var left = Math.Max(Area.Left, Area.Right - width - i * step);
+            var top = Math.Max(Area.Top, Area.Bottom - height - i * step);
+            result.Add(new ZonePlacement(windows[i], new WindowRect(left, top, width, height)));
+        }
     }
 
     private void ComputeNode(ZoneNode node, WindowRect rect, List<ZonePlacement> result)
@@ -870,6 +930,11 @@ public sealed class ZoneWorkspace
     public List<ZoneDivider> Dividers()
     {
         var result = new List<ZoneDivider>();
+        if (IsCascade)
+        {
+            return result;
+        }
+
         CollectDividers(Root, Area, result);
         return result;
     }
@@ -931,6 +996,12 @@ public sealed class ZoneWorkspace
     /// </summary>
     public void FitToMinimumSizes()
     {
+        if (IsCascade)
+        {
+            // 层叠没有分界线可调；Compute 已经按“统一尺寸 ≥ 各自最小尺寸”计算。
+            return;
+        }
+
         Fit(Root, Area);
     }
 
