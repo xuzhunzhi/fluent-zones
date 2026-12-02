@@ -325,7 +325,6 @@ public static partial class Loc
         { "槽位策略", "Slot strategy" },
         { "动态分配", "Dynamic" },
         { "固定 N 格", "Fixed N slots" },
-        { "每次询问", "Ask every time" },
         { "动态分配（跟随窗口数）", "Dynamic (follow window count)" },
         { "固定 N 格（保持槽位数）", "Fixed N slots (keep slot count)" },
         { "动态分配跟随窗口数；固定 N 格保持槽位数；每次询问在进入时选择", "Dynamic follows the window count; Fixed keeps the slot count; Ask chooses on entry" },
