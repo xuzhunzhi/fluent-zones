@@ -68,6 +68,10 @@ powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1
 
 ## 3. GitHub Releases
 
+> beta 发布时 tag 带 `-`（如 `v0.2.0-beta.1`），workflow 会自动标成 **Pre-release**。
+> GitHub 仓库首页的 Releases 卡片和 `/releases/latest` 只显示稳定版；要看到 beta 请打开
+> [`/releases`](https://github.com/xuzhunzhi/fluent-zones/releases) 列表。应用内「版本下载」也指向这个列表。
+
 `.github/workflows/release.yml` 会在推送 `v*` tag（或手动触发）时：
 
 1. `windows-latest` 上装 .NET 8 与 Inno Setup；

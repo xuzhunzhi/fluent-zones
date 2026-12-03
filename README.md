@@ -4,6 +4,8 @@
 
 Fluent 风格的 Windows 窗口分区工具：用**全局热键**一键层叠、左右并排、上下堆叠、网格平铺、主窗在左，外加一键还原。v0.2 起加入可拖拽的分区工作区（beta）。
 
+> 下载：[稳定版与测试版](https://github.com/xuzhunzhi/fluent-zones/releases)。测试版在 GitHub 标为 Pre-release，`releases/latest` 只指向稳定版。
+
 前端是 **WinUI 3**（未打包 / unpackaged），内核是纯 Win32 互操作，不依赖 PowerShell、不需要管理员权限。
 
 ```

@@ -338,6 +338,8 @@ public static partial class Loc
         { "层叠窗口比例", "Cascade window size" },
         { "层叠时每个窗口占工作区的比例；一次性层叠也使用这个值", "Share of the work area each cascade window uses; one-shot cascade layouts use it too" },
         { "层叠窗口比例：{0} %", "Cascade window size: {0} %" },
+        { "版本下载", "Downloads" },
+        { "稳定版与测试版", "Stable and beta releases" },
         { "{0}　{1}\nShift + 热键 = 作用于所有显示器", "{0}　{1}\nShift + hotkey = all monitors" },
         { "{0}设置", "{0} settings" },
         { "{0}暂无可调参数", "{0} has no options" },

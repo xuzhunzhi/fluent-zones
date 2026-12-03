@@ -19,7 +19,7 @@
     <LangVersion>latest</LangVersion>
     <CodePage>65001</CodePage>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.2.7</Version>
+    <Version>0.2.8</Version>
     <AssemblyTitle>Fluent Zones</AssemblyTitle>
     <Product>Fluent Zones</Product>
     <Company>XuZhunzhi</Company>

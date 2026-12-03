@@ -1578,7 +1578,7 @@ public sealed partial class MainWindow : Window
         var links = new (string Glyph, string Title, string Subtitle, string Url)[]
         {
             ("\uE8A7", "GitHub 仓库", "源码、提交与版本", "https://github.com/xuzhunzhi/fluent-zones"),
-            ("\uE896", "最新版本", "下载与更新日志", "https://github.com/xuzhunzhi/fluent-zones/releases/latest"),
+            ("\uE896", "版本下载", "稳定版与测试版", "https://github.com/xuzhunzhi/fluent-zones/releases"),
             ("\uE736", "使用说明", "README 与已知限制", "https://github.com/xuzhunzhi/fluent-zones/blob/main/README.md"),
             ("\uE7BA", "问题反馈", "GitHub Issues", "https://github.com/xuzhunzhi/fluent-zones/issues"),
             ("\uE73E", "MIT License", "自由使用与修改", "https://github.com/xuzhunzhi/fluent-zones/blob/main/LICENSE"),
@@ -1761,7 +1761,7 @@ public sealed partial class MainWindow : Window
         try
         {
             await Windows.System.Launcher.LaunchUriAsync(
-                new Uri("https://github.com/xuzhunzhi/fluent-zones/releases/latest"));
+                new Uri("https://github.com/xuzhunzhi/fluent-zones/releases"));
         }
         catch (Exception ex)
         {
