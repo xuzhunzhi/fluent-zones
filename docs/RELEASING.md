@@ -48,9 +48,9 @@ powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1
 
 ## 2. GitHub Releases
 
-> beta 发布时 tag 带 `-`（如 `v0.2.0-beta.1`），Release 标题会自动加「测试版」。
-> 和稳定版一样作为普通 Release 发布，会出现在 `/releases` 列表和 Latest 位置；
-> 不使用 GitHub Pre-release，否则 `releases/latest` 与仓库首页卡片会把它过滤掉。
+> beta 发布时 tag 带 `-`（如 `v0.2.0-beta.1`），workflow 会自动标成 **Pre-release**。
+> GitHub 仓库首页的 Releases 卡片和 `/releases/latest` 只显示稳定版；完整列表见
+> [`/releases`](https://github.com/xuzhunzhi/fluent-zones/releases)。应用内「版本下载」也指向这个列表。
 
 `.github/workflows/release.yml` 会在推送 `v*` tag（或手动触发）时：
 
@@ -109,4 +109,4 @@ CI 里签名：配 `MSIX_PFX_BASE64`、`MSIX_PFX_PASSWORD` 两个 secrets（work
 - [ ] 更新 [README.md](../README.md) 的版本/功能说明；
 - [ ] `package-all.cmd` 三件产物齐全（beta 也用同一个脚本 + `-Version`）；
 - [ ] 便携版解压能启动、安装包能装能卸、`Ctrl+Alt+0` / 分区模式正常；
-- [ ] 打 tag（稳定版 `v0.2.0`，beta `v0.2.0-beta.1`）推 GitHub，确认 Actions 产物与 Release 附件；带 `-` 的 tag 标题自动加「测试版」，仍会出现在 Releases 列表和 Latest；
+- [ ] 打 tag（稳定版 `v0.2.0`，beta `v0.2.0-beta.1`）推 GitHub，确认 Actions 产物与 Release 附件；带 `-` 的 tag 会自动标成 prerelease，完整列表仍可在 `/releases` 查看；
