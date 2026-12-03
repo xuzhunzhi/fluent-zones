@@ -1,6 +1,6 @@
 ﻿# 一次生成三样产物（都在 dist\ 下）：
 #   1. fluent-zones-v<版本>-win-x64.zip        便携版（自包含，解压即用）
-#   2. FluentZones-<版本>-x64.msix             MSIX（商店上架 / GitHub 侧载）
+#   2. FluentZones-<版本>-x64.msix             MSIX（侧载 / 可选商店分发）
 #   3. FluentZones-<版本>-Setup-x64.exe        EXE 安装包（含「管理员」快捷方式）
 #
 # 用法：
@@ -136,7 +136,7 @@ if (-not $SkipMsix) {
         Write-Host "  已签名：$msix"
     }
     else {
-        Write-Host "  提示：未签名。商店上架由微软重新签名；GitHub 侧载需要自己签，见 docs/RELEASING.md" -ForegroundColor Yellow
+        Write-Host "  提示：未签名。侧载需要自己签，见 docs/RELEASING.md" -ForegroundColor Yellow
     }
 }
 

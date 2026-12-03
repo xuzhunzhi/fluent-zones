@@ -4,7 +4,7 @@
 
 Fluent 风格的 Windows 窗口分区工具：用**全局热键**一键层叠、左右并排、上下堆叠、网格平铺、主窗在左，外加一键还原。v0.2 起加入可拖拽的分区工作区（beta）。
 
-> 下载：[稳定版与测试版](https://github.com/xuzhunzhi/fluent-zones/releases)。测试版在 GitHub 标为 Pre-release，`releases/latest` 只指向稳定版。
+> 下载：[稳定版与测试版](https://github.com/xuzhunzhi/fluent-zones/releases)。测试版标题带「测试版」，和稳定版一起出现在 Releases 列表与 Latest。
 
 前端是 **WinUI 3**（未打包 / unpackaged），内核是纯 Win32 互操作，不依赖 PowerShell、不需要管理员权限。
 
@@ -127,7 +127,7 @@ package-all.cmd
 
 - `fluent-zones-v<版本>-win-x64.zip`：便携版，自包含 .NET 8 + Windows App SDK，解压双击 `FluentZones.exe` 即可运行；
 - `FluentZones-<版本>-Setup-x64.exe`：EXE 安装包（装到 `%LOCALAPPDATA%\Programs`，不需要管理员），开始菜单带「Fluent Zones（管理员）」快捷方式；
-- `FluentZones-<版本>-x64.msix`：MSIX，用于 Microsoft Store 上架（¥12 赞助费）或 GitHub 侧载（需自行签名）。
+- `FluentZones-<版本>-x64.msix`：MSIX，用于 GitHub 侧载或商店分发（需自行签名）。
 
 两条渠道的分工、商店上架步骤、MSIX 签名与管理员模式说明见 [发布与分发](docs/RELEASING.md)。
 

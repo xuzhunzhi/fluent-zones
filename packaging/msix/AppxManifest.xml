@@ -6,11 +6,11 @@
     IgnorableNamespaces="uap rescap">
 
   <!--
-    上架 Microsoft Store 前，把下面三个值换成 Partner Center →「产品管理 → 产品标识」里的：
-      Name                    = 包名称（Package/Identity/Name）
-      Publisher               = 发布者（Package/Identity/Publisher，形如 CN=xxxx）
+    Identity 的三个值必须与签名证书/分发渠道一致：
+      Name                    = 包名称
+      Publisher               = 发布者（形如 CN=xxxx，需与签名证书 Subject 一致）
       PublisherDisplayName    = 发布者显示名称
-    从 GitHub 侧载时不需要和商店一致，但安装时 .msix 必须已签名（见 docs/RELEASING.md）。
+    如通过商店分发，发布前替换为商店分配的标识；GitHub 侧载只需保证签名可信任。
     Version 由 packaging/build-release.ps1 按 csproj 的 Version 自动替换。
   -->
   <Identity

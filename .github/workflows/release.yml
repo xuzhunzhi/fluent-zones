@@ -66,4 +66,7 @@ jobs:
             dist/*.msix
             dist/*Setup*.exe
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          # beta 也作为普通 Release 出现在列表和 Latest；测试版标识放在标题/正文里，
+          # 避免 Pre-release 被 releases/latest 和仓库首页过滤掉。
+          name: ${{ contains(github.ref_name, '-') && format('{0} · 测试版', github.ref_name) || github.ref_name }}
+          make_latest: true
